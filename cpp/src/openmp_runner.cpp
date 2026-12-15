@@ -217,6 +217,11 @@ static int run_bench_threads(const fs::path& parts_dir, int repeats, int phys_co
               << " round-robin repeats: seq, 1T, 2T, 4T, 8T; physical cores = " << phys_cores
               << "; pinning=" << pin_str << ", omp_proc_bind=" << bind_str << ") ===\n";
 
+#ifdef _WIN32
+    _putenv("COBUY_PIN_THREADS=1");
+#else
+    setenv("COBUY_PIN_THREADS", "1", 1);
+#endif
     // Pin main thread (used by sequential baseline) to logical CPU 0 (physical core 0)
     pin_thread_spread(0, phys_cores, log_threads);
 

@@ -110,9 +110,11 @@ COBUY_API int32_t count_pairs_omp(
 
     const int phys_cores = cobuy::detect_physical_cores();
     const int log_threads = cobuy::detect_logical_threads();
+    const char* pin_env = std::getenv("COBUY_PIN_THREADS");
+    const bool do_pin = (pin_env != nullptr && pin_env[0] == '1');
 
     if (num_threads == 1) {
-        cobuy::pin_thread_spread(0, phys_cores, log_threads);
+        if (do_pin) cobuy::pin_thread_spread(0, phys_cores, log_threads);
         std::memset(out_tri, 0, static_cast<size_t>(tri_size) * sizeof(int32_t));
         auto t0 = std::chrono::steady_clock::now();
         int64_t local_ops = 0;
@@ -136,9 +138,9 @@ COBUY_API int32_t count_pairs_omp(
     std::vector<std::vector<int32_t>> priv(static_cast<size_t>(num_threads));
     #pragma omp parallel num_threads(num_threads)
     {
-        // Pin each OpenMP thread to a distinct physical core first (Win32 SetThreadAffinityMask)
-        // so first-touch allocation and counting never suffer Windows core migration.
-        cobuy::pin_thread_spread(omp_get_thread_num(), phys_cores, log_threads);
+        // Pin each OpenMP thread to a distinct physical core when COBUY_PIN_THREADS=1
+        // (enabled in single-node Part 2 benchmarks; left off in multi-worker loopback so workers don't collide on core 0).
+        if (do_pin) cobuy::pin_thread_spread(omp_get_thread_num(), phys_cores, log_threads);
         priv[omp_get_thread_num()].assign(static_cast<size_t>(tri_size), 0);
     }
 
