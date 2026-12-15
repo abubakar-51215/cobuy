@@ -62,6 +62,40 @@ public static class NativeKernel
         catch { return Environment.ProcessorCount; }
     }
 
+    [DllImport("count_pairs", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int cobuy_ac_power();
+
+    public static string GetPowerSource()
+    {
+        EnsureInitialized();
+        try
+        {
+            int v = cobuy_ac_power();
+            return v == 1 ? "AC" : v == 0 ? "Battery" : "Unknown";
+        }
+        catch { return "Unknown"; }
+    }
+
+    public static string GetPowerPlan()
+    {
+        if (!OperatingSystem.IsWindows()) return "Linux_default";
+        try
+        {
+            var psi = new System.Diagnostics.ProcessStartInfo("powercfg", "/getactivescheme")
+            {
+                RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true
+            };
+            using var p = System.Diagnostics.Process.Start(psi);
+            string outStr = p?.StandardOutput.ReadToEnd() ?? "";
+            p?.WaitForExit(1500);
+            int lp = outStr.IndexOf('(');
+            int rp = lp >= 0 ? outStr.IndexOf(')', lp) : -1;
+            if (lp >= 0 && rp > lp + 1) return outStr.Substring(lp + 1, rp - lp - 1).Trim();
+        }
+        catch { }
+        return "Unknown";
+    }
+
     public static double GetRamGb()
     {
         EnsureInitialized();

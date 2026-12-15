@@ -28,6 +28,10 @@ using cobuy::gather_frequent;
 COBUY_API int32_t cobuy_physical_cores() { return cobuy::detect_physical_cores(); }
 COBUY_API int32_t cobuy_logical_threads() { return cobuy::detect_logical_threads(); }
 COBUY_API double cobuy_ram_gb() { return cobuy::detect_ram_gb(); }
+COBUY_API int32_t cobuy_ac_power() {
+    std::string p = cobuy::detect_ac_power();
+    return p == "AC" ? 1 : (p == "Battery" ? 0 : -1);
+}
 
 // ---------------------------------------------------------------------------
 // 1. Parallel single-item counting: one private open-addressing table per

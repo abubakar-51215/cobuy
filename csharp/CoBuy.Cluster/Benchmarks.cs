@@ -108,8 +108,12 @@ public static class Benchmarks
     public static int RunFaultSuite(string root, int repeats = 5)
     {
         int physCores = NativeKernel.GetPhysicalCores();
+        string pwr = NativeKernel.GetPowerSource();
+        string plan = NativeKernel.GetPowerPlan();
         int threadsPerWorker = Math.Max(1, physCores / 3); // 3 workers x 1T = 3 <= 4 physical cores (no oversubscription)
-        Console.WriteLine($"=== C# Distributed SON Fault-Tolerance Suite (6 Scenarios x {repeats} repeats, 3W x {threadsPerWorker}T on {physCores} phys cores) ===");
+        if (pwr == "Battery")
+            Console.WriteLine($"WARNING: Running on BATTERY ({plan})! Plug in AC charger + Best Performance for accurate timings.");
+        Console.WriteLine($"=== C# Distributed SON Fault-Tolerance Suite (6 Scenarios x {repeats} repeats, 3W x {threadsPerWorker}T on {physCores} phys cores | {pwr} / {plan}) ===");
         string partsDir = Path.Combine(root, "data", "partitions_bin");
         string refDir = Path.Combine(root, "results", "baseline_full");
         string csvPath = Path.Combine(root, "results", "bench_fault_tolerance.csv");
@@ -117,7 +121,7 @@ public static class Benchmarks
 
         var rows = new List<string>
         {
-            "scenario,repeats,threads_per_worker,wall_s,min_wall_s,overhead_vs_healthy_pct,failures_detected,detected_at_s,detection_latency_s,max_detection_latency_s,duplicates_ignored,resumed_done_tasks,traffic_mb,comm_share_pct,exact_match"
+            "scenario,repeats,threads_per_worker,power_source,power_plan,wall_s,min_wall_s,overhead_vs_healthy_pct,failures_detected,detected_at_s,detection_latency_s,max_detection_latency_s,duplicates_ignored,resumed_done_tasks,traffic_mb,comm_share_pct,exact_match"
         };
         var rawRows = new List<string>
         {
@@ -172,8 +176,8 @@ public static class Benchmarks
             double medMb = Median(new List<double>(mbs));
 
             rows.Add(string.Format(CultureInfo.InvariantCulture,
-                "{0},{1},{2},{3:F3},{4:F3},{5:F1},{6},{7:F3},{8:F3},{9:F3},{10},{11},{12:F3},{13:F2},{14}",
-                name, repeats, threadsPerWorker, medWall, minWall, ov, lastFail,
+                "{0},{1},{2},{3},{4},{5:F3},{6:F3},{7:F1},{8},{9:F3},{10:F3},{11:F3},{12},{13},{14:F3},{15:F2},{16}",
+                name, repeats, threadsPerWorker, pwr, plan, medWall, minWall, ov, lastFail,
                 medDetAt, medLat, maxLat, lastDup, lastResumed, medMb, medComm, scenOk));
             Console.WriteLine($"  [{name}] {(scenOk ? "PASS" : "FAIL")} | med={medWall:F2}s (min={minWall:F2}s, {ov:+0.0;-0.0}%) | fail={lastFail} | lat_med={medLat:F3}s max={maxLat:F3}s | comm={medComm:F1}% | dup={lastDup} | resumed={lastResumed}");
         }
@@ -211,7 +215,11 @@ public static class Benchmarks
 
     public static int RunScalingSuite(string root, int repeats = 5, int threadsPerWorker = 1)
     {
-        Console.WriteLine($"=== C# Distributed Strong & Weak Scaling (Single-Host Loopback: 1, 2, 3 TCP Workers x {threadsPerWorker}T x {repeats} repeats) ===");
+        string pwr = NativeKernel.GetPowerSource();
+        string plan = NativeKernel.GetPowerPlan();
+        if (pwr == "Battery")
+            Console.WriteLine($"WARNING: Running on BATTERY ({plan})! Plug in AC charger + Best Performance for accurate timings.");
+        Console.WriteLine($"=== C# Distributed Strong & Weak Scaling (Single-Host Loopback: 1, 2, 3 TCP Workers x {threadsPerWorker}T x {repeats} repeats | {pwr} / {plan}) ===");
         string partsDir = Path.Combine(root, "data", "partitions_bin");
         string refDir = Path.Combine(root, "results", "baseline_full");
 
@@ -223,7 +231,7 @@ public static class Benchmarks
         // Strong scaling: fixed 24 partitions on 1, 2, 3 TCP workers
         var strongRows = new List<string>
         {
-            "env,workers,threads_per_worker,partitions,min_wall_s,median_wall_s,avg_worker_compute_s,comm_s,traffic_mb,comm_share_pct,speedup_vs_1w,efficiency_pct,karp_flatt_e,exact_match"
+            "env,power_source,power_plan,workers,threads_per_worker,partitions,min_wall_s,median_wall_s,avg_worker_compute_s,comm_s,traffic_mb,comm_share_pct,speedup_vs_1w,efficiency_pct,karp_flatt_e,exact_match"
         };
         double t1Strong = 0.0;
         int port = 5320;
@@ -259,8 +267,8 @@ public static class Benchmarks
             double mb = last.BytesTotal / (1024.0 * 1024.0);
             double commPct = med > 0 ? 100.0 * (medComm / med) : 0.0;
             strongRows.Add(string.Format(CultureInfo.InvariantCulture,
-                "single_host_loopback,{0},{1},24,{2:F3},{3:F3},{4:F3},{5:F4},{6:F3},{7:F2},{8:F3},{9:F1},{10:F4},{11}",
-                w, threadsPerWorker, minW, med, medComp, medComm, mb, commPct, spd, eff, kf, allEx));
+                "single_host_loopback,{0},{1},{2},{3},24,{4:F3},{5:F3},{6:F3},{7:F4},{8:F3},{9:F2},{10:F3},{11:F1},{12:F4},{13}",
+                pwr, plan, w, threadsPerWorker, minW, med, medComp, medComm, mb, commPct, spd, eff, kf, allEx));
             Console.WriteLine($"  Strong {w}W (24 shards): med={med:F2}s (min={minW:F2}s) | comp={medComp:F2}s | comm={medComm:F3}s ({commPct:F1}%) | speedup={spd:F2}x | eff={eff:F1}% | KF={kf:F3} | exact={allEx}");
         }
         File.WriteAllLines(Path.Combine(root, "results", "bench_scaling_local_strong.csv"), strongRows);
@@ -268,7 +276,7 @@ public static class Benchmarks
         // Weak scaling: 8, 16, 24 partitions on 1, 2, 3 TCP workers (8 shards per worker)
         var weakRows = new List<string>
         {
-            "env,workers,threads_per_worker,partitions,min_wall_s,median_wall_s,time_growth_pct,scaled_speedup,weak_efficiency_pct,traffic_mb"
+            "env,power_source,power_plan,workers,threads_per_worker,partitions,min_wall_s,median_wall_s,time_growth_pct,scaled_speedup,weak_efficiency_pct,traffic_mb"
         };
         double t1Weak = 0.0;
         foreach (int w in new[] { 1, 2, 3 })
@@ -294,8 +302,8 @@ public static class Benchmarks
             double scaledSpd = w * (t1Weak / med);
             double mb = last.BytesTotal / (1024.0 * 1024.0);
             weakRows.Add(string.Format(CultureInfo.InvariantCulture,
-                "single_host_loopback,{0},{1},{2},{3:F3},{4:F3},{5:F1},{6:F3},{7:F1},{8:F3}",
-                w, threadsPerWorker, nParts, minW, med, growth, scaledSpd, weakEff, mb));
+                "single_host_loopback,{0},{1},{2},{3},{4},{5:F3},{6:F3},{7:F1},{8:F3},{9:F1},{10:F3}",
+                pwr, plan, w, threadsPerWorker, nParts, minW, med, growth, scaledSpd, weakEff, mb));
             Console.WriteLine($"  Weak {w}W ({nParts} shards): med={med:F2}s (min={minW:F2}s) | growth={growth:+0.0;-0.0}% | weak_eff={weakEff:F1}%");
         }
         File.WriteAllLines(Path.Combine(root, "results", "bench_scaling_local_weak.csv"), weakRows);

@@ -99,6 +99,8 @@ public static class Program
                 int phys = NativeKernel.GetPhysicalCores();
                 int logi = NativeKernel.GetLogicalThreads();
                 double ramGb = NativeKernel.GetRamGb();
+                string pwr = NativeKernel.GetPowerSource();
+                string plan = NativeKernel.GetPowerPlan();
                 Console.WriteLine("=== CoBuy Runtime Hardware & Environment Check ===");
                 Console.WriteLine($"  Machine Name    : {Environment.MachineName}");
                 Console.WriteLine($"  OS              : {System.Runtime.InteropServices.RuntimeInformation.OSDescription}");
@@ -106,8 +108,12 @@ public static class Program
                 Console.WriteLine($"  Physical Cores  : {phys}");
                 Console.WriteLine($"  Logical Threads : {logi}");
                 Console.WriteLine($"  RAM Total       : {ramGb:F1} GB");
+                Console.WriteLine($"  Power Source    : {pwr}");
+                Console.WriteLine($"  Power Plan      : {plan}");
                 Console.WriteLine($"  .NET Runtime    : {Environment.Version}");
                 Console.WriteLine("  C++ OpenMP DLL  : cpp/bin/count_pairs.dll loaded OK");
+                if (pwr == "Battery")
+                    Console.WriteLine("  WARNING: Running on BATTERY! Plug in AC charger and set Best Performance before benchmarking.");
                 return 0;
             }
             case "--test-fault":

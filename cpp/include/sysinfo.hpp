@@ -85,6 +85,41 @@ inline double detect_ram_gb() {
 #endif
 }
 
+#include <cstdio>
+#include <string>
+
+inline std::string detect_ac_power() {
+#ifdef _WIN32
+    SYSTEM_POWER_STATUS sps;
+    if (GetSystemPowerStatus(&sps)) {
+        if (sps.ACLineStatus == 1) return "AC";
+        if (sps.ACLineStatus == 0) return "Battery";
+    }
+    return "Unknown";
+#else
+    return "Unknown";
+#endif
+}
+
+inline std::string detect_power_plan() {
+#ifdef _WIN32
+    FILE* fp = _popen("powercfg /getactivescheme", "r");
+    if (!fp) return "Unknown";
+    char buf[256];
+    std::string out;
+    while (std::fgets(buf, sizeof(buf), fp)) out += buf;
+    _pclose(fp);
+    auto lp = out.find('(');
+    auto rp = out.find(')', lp == std::string::npos ? 0 : lp);
+    if (lp != std::string::npos && rp != std::string::npos && rp > lp + 1) {
+        return out.substr(lp + 1, rp - lp - 1);
+    }
+    return "Unknown";
+#else
+    return "Linux_default";
+#endif
+}
+
 inline void pin_current_thread_cpu(int logical_cpu) {
 #ifdef _WIN32
     if (logical_cpu >= 0 && logical_cpu < 64) {
@@ -95,13 +130,13 @@ inline void pin_current_thread_cpu(int logical_cpu) {
 #endif
 }
 
-// Spreads OpenMP threads across distinct physical cores first (e.g. on 4C/8T:
-// tid 0..3 -> logical CPUs 0,2,4,6; tid 4..7 -> logical CPUs 1,3,5,7).
-// Works on Windows MinGW where libgomp's OMP_PROC_BIND is unsupported.
+// Spreads OpenMP threads across distinct physical cores first, starting at core 1
+// (logical CPU 2 on 4C/8T) so sequential & 1T runs avoid Windows core-0 interrupt jitter:
+// tid 0..3 -> logical CPUs 2, 4, 6, 0; tid 4..7 -> logical CPUs 3, 5, 7, 1.
 inline void pin_thread_spread(int tid, int phys_cores, int logical_threads) {
     if (logical_threads <= 0 || phys_cores <= 0) return;
     const int stride = std::max(1, logical_threads / phys_cores);
-    const int core_idx = tid % phys_cores;
+    const int core_idx = (tid + 1) % phys_cores; // start at physical core 1 (CPU 2 on 4C/8T)
     const int sibling_idx = (tid / phys_cores) % stride;
     const int target_cpu = (core_idx * stride + sibling_idx) % logical_threads;
     pin_current_thread_cpu(target_cpu);

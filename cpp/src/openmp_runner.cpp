@@ -146,11 +146,18 @@ static PartitionData load_all(const fs::path& parts_dir, int num_parts, int cap 
 }
 
 static int run_env_check() {
+    const std::string pwr = detect_ac_power();
+    const std::string plan = detect_power_plan();
     std::cout << "=== C++ Runtime Hardware Check ===\n"
               << "  Logical threads : " << detect_logical_threads() << "\n"
               << "  Physical cores  : " << detect_physical_cores() << "\n"
               << "  RAM (GB)        : " << std::fixed << std::setprecision(1) << detect_ram_gb() << "\n"
-              << "  OpenMP max thr  : " << omp_get_max_threads() << "\n";
+              << "  OpenMP max thr  : " << omp_get_max_threads() << "\n"
+              << "  Power Source    : " << pwr << "\n"
+              << "  Power Plan      : " << plan << "\n";
+    if (pwr == "Battery") {
+        std::cerr << "WARNING: Running on BATTERY! Plug in AC charger and set Best Performance before benchmarking.\n";
+    }
     return 0;
 }
 
@@ -204,25 +211,32 @@ static double min_of(const std::vector<double>& v) {
 
 static int run_bench_threads(const fs::path& parts_dir, int repeats, int phys_cores, double support) {
     const int log_threads = detect_logical_threads();
+    const std::string pwr_str = detect_ac_power();
+    const std::string plan_str = detect_power_plan();
 #ifdef _WIN32
     const std::string bind_str = "unsupported (MinGW libgomp)";
-    const std::string pin_str = "Win32_SetThreadAffinityMask_spread";
+    const std::string pin_str = "Win32_SetThreadAffinityMask_spread_cpu2";
 #else
     const char* env_bind = std::getenv("OMP_PROC_BIND");
     const std::string bind_str = env_bind ? env_bind : "unset";
     const std::string pin_str = "OS_default";
 #endif
 
-    std::cout << "=== Benchmark: Pinned Interleaved Thread Scaling (warm-up + " << repeats
+    if (pwr_str == "Battery") {
+        std::cerr << "WARNING: Laptop is running on BATTERY (" << plan_str
+                  << ")! Numbers may be throttled. Plug in AC charger + Best Performance.\n";
+    }
+
+    std::cout << "=== Benchmark: Pinned Interleaved Thread Scaling (2x warm-up + " << repeats
               << " round-robin repeats: seq, 1T, 2T, 4T, 8T; physical cores = " << phys_cores
-              << "; pinning=" << pin_str << ", omp_proc_bind=" << bind_str << ") ===\n";
+              << "; power=" << pwr_str << "/" << plan_str << "; pinning=" << pin_str << ") ===\n";
 
 #ifdef _WIN32
     _putenv("COBUY_PIN_THREADS=1");
 #else
     setenv("COBUY_PIN_THREADS", "1", 1);
 #endif
-    // Pin main thread (used by sequential baseline) to logical CPU 0 (physical core 0)
+    // Pin main thread (sequential baseline & 1T) to logical CPU 2 (physical core 1, avoiding core-0 interrupts)
     pin_thread_spread(0, phys_cores, log_threads);
 
     Timer t_l;
@@ -232,7 +246,8 @@ static int run_bench_threads(const fs::path& parts_dir, int repeats, int phys_co
     const double load_once_s = t_l.elapsed();
     auto all = concat_partitions(parts);
 
-    // Untimed warm-up run to stabilize CPU clocks, caches, and OS page tables
+    // 2x untimed warm-up runs (1x sequential + 1x OpenMP) so the first timed run is never an outlier
+    (void)run_sequential_core(parts, support);
     (void)execute_openmp_loaded(all, support, std::min(4, phys_cores), 1, 1024);
 
     std::ofstream raw("results/bench_threads_raw.csv");
@@ -276,7 +291,7 @@ static int run_bench_threads(const fs::path& parts_dir, int repeats, int phys_co
               << "s, pairs=" << median_of(seq_pairs) << "s, load_once=" << load_once_s << "s)\n";
 
     std::ofstream sum("results/bench_threads_summary.csv");
-    sum << "threads,physical_cores,omp_proc_bind,thread_pinning,load_once_s,median_singles_s,median_compute_s,median_reduce_s,"
+    sum << "threads,physical_cores,power_source,power_plan,omp_proc_bind,thread_pinning,load_once_s,median_singles_s,median_compute_s,median_reduce_s,"
            "min_kernel_s,median_kernel_s,kernel_speedup,efficiency_vs_threads_pct,efficiency_vs_phys_cores_pct,"
            "karp_flatt_e,smt_note,min_e2e_s,median_e2e_s,e2e_speedup,seq_min_e2e_s,seq_median_e2e_s,"
            "min_speedup_vs_seq,speedup_vs_seq,efficiency_vs_seq_phys_pct\n";
@@ -301,7 +316,7 @@ static int run_bench_threads(const fs::path& parts_dir, int repeats, int phys_co
             ? (spd_k > phys_cores ? "SMT_latency_hiding_exceeds_phys_cores" : "SMT_logical_threads")
             : "physical_cores";
 
-        sum << th << "," << phys_cores << "," << bind_str << "," << pin_str << ","
+        sum << th << "," << phys_cores << "," << pwr_str << "," << plan_str << "," << bind_str << "," << pin_str << ","
             << std::fixed << std::setprecision(4) << load_once_s << ","
             << ms << "," << mc << "," << mr << "," << mink << "," << mk << ","
             << std::setprecision(3) << spd_k << "," << std::setprecision(2) << eff_t << "," << eff_p << ","
