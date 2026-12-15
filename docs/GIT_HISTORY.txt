@@ -1,4 +1,55 @@
-b40a2a1 | 2026-12-15 22:38:00 +0500 | Abubakar | Audit fixes: parallel singles, atomic Master lock, accurate comm/detection timers, worker auto-reconnect, updated reports & figures
+2b9225c | 2026-12-15 23:04:04 +0500 | Abubakar | Fix Section C: honest T1-T9 targets, raw fault/scaling CSVs, updated reports, figures & docs
+ CHANGELOG_DESIGN.md                       |  11 ++++---
+ README.md                                 |   6 ++--
+ docs/CoBuy_CCP_Part2_Progress_Report.docx | Bin 174940 -> 174927 bytes
+ docs/CoBuy_CCP_Part2_Progress_Report.pdf  | Bin 246048 -> 191308 bytes
+ docs/CoBuy_CCP_Part3_Final_Report.docx    | Bin 589330 -> 591109 bytes
+ docs/CoBuy_CCP_Part3_Final_Report.pdf     | Bin 689490 -> 691002 bytes
+ docs/VIVA.md                              |  12 +++----
+ docs/figures/fig1_thread_scaling.png      | Bin 85712 -> 85528 bytes
+ docs/figures/fig4_fault_tolerance.png     | Bin 58330 -> 60461 bytes
+ docs/figures/fig6_cluster_scaling.png     | Bin 77649 -> 77038 bytes
+ results/bench_fault_tolerance.csv         |  14 ++++----
+ results/bench_fault_tolerance_raw.csv     |  31 ++++++++++++++++++
+ results/bench_scaling_local_raw.csv       |  31 ++++++++++++++++++
+ results/bench_scaling_local_strong.csv    |   8 ++---
+ results/bench_scaling_local_weak.csv      |   8 ++---
+ results/bench_threads_raw.csv             |  52 +++++++++++++++---------------
+ results/bench_threads_summary.csv         |  10 +++---
+ 17 files changed, 123 insertions(+), 60 deletions(-)
+
+db1bef4 | 2026-12-15 22:54:23 +0500 | Abubakar | Fix #6-#10: interleaved warm-up thread benchmark, OMP_PROC_BIND recording, KF(p=threads), min+median & load_once_s
+ cpp/src/openmp_runner.cpp | 121 ++++++++++++++++++++++++++++------------------
+ 1 file changed, 75 insertions(+), 46 deletions(-)
+
+f6d415b | 2026-12-15 22:53:16 +0500 | Abubakar | Fix #1b: reuse worker triangular/dictionary buffers and eliminate 1T private-table copy
+ cpp/src/count_pairs.cpp             | 23 ++++++++++++++++++++++-
+ csharp/CoBuy.Cluster/WorkerNode.cs  | 24 ++++++++++++++++--------
+ csharp/CoBuy.Common/NativeKernel.cs | 14 +++++++++++---
+ 3 files changed, 49 insertions(+), 12 deletions(-)
+
+09add76 | 2026-12-15 22:52:22 +0500 | Abubakar | Fix #3: mid-compute crash (--crash-at-pct), 5-repeat non-oversubscribed fault suite & raw scaling CSV
+ csharp/CoBuy.Cluster/Benchmarks.cs | 156 +++++++++++++++++++++++++------------
+ csharp/CoBuy.Cluster/Program.cs    |   7 +-
+ csharp/CoBuy.Cluster/WorkerNode.cs |  28 ++++++-
+ 3 files changed, 137 insertions(+), 54 deletions(-)
+
+decd61f | 2026-12-15 22:51:01 +0500 | Abubakar | Fix #2 & #11: set HeartbeatTimeoutSec=5.5s (100ms watchdog) and remove 99.9% comm_share cap
+ csharp/CoBuy.Cluster/Benchmarks.cs | 4 ++--
+ csharp/CoBuy.Common/Protocol.cs    | 2 +-
+ 2 files changed, 3 insertions(+), 3 deletions(-)
+
+20b102f | 2026-12-15 22:49:02 +0500 | Abubakar | Fix #5: master --repeats with physical_runs.csv, persistent workers & summarize-physical
+ README.md                           |  25 +--
+ csharp/CoBuy.Cluster/MasterNode.cs  | 311 ++++++++++++++++++++++++++++--------
+ csharp/CoBuy.Cluster/Program.cs     | 102 +++++++++++-
+ csharp/CoBuy.Cluster/TaskManager.cs |  45 ++++++
+ csharp/CoBuy.Cluster/WorkerNode.cs  |  18 ++-
+ docs/NETWORK_SETUP.md               |  53 ++++--
+ scripts/run_master.bat              |  10 +-
+ 7 files changed, 468 insertions(+), 96 deletions(-)
+
+fb4767d | 2026-12-15 22:38:00 +0500 | Abubakar | Audit fixes: parallel singles, atomic Master lock, accurate comm/detection timers, worker auto-reconnect, updated reports & figures
  .gitignore                                  |   3 +
  CHANGELOG_DESIGN.md                         |  30 +-
  CONTRIBUTION_STATEMENT.md                   |  17 +-
@@ -22,6 +73,7 @@ b40a2a1 | 2026-12-15 22:38:00 +0500 | Abubakar | Audit fixes: parallel singles, 
  docs/CoBuy_CCP_Part2_Progress_Report.pdf    | Bin 203264 -> 246048 bytes
  docs/CoBuy_CCP_Part3_Final_Report.docx      | Bin 366941 -> 589330 bytes
  docs/CoBuy_CCP_Part3_Final_Report.pdf       | Bin 439930 -> 689490 bytes
+ docs/GIT_HISTORY.txt                        | Bin 42812 -> 23267 bytes
  docs/VIVA.md                                |  19 +-
  docs/figures/fig0_architecture.png          | Bin 0 -> 185361 bytes
  docs/figures/fig1_thread_scaling.png        | Bin 84570 -> 85712 bytes
@@ -57,7 +109,7 @@ b40a2a1 | 2026-12-15 22:38:00 +0500 | Abubakar | Audit fixes: parallel singles, 
  scripts/run_net_probe_wifi.bat              |  13 +
  scripts/run_worker_ahmad.bat                |   4 +-
  scripts/run_worker_umer.bat                 |   4 +-
- 58 files changed, 1633 insertions(+), 1512 deletions(-)
+ 59 files changed, 1633 insertions(+), 1512 deletions(-)
 
 d7f0898 | 2026-12-15 20:34:50 +0500 | Abubakar | Normalize index.html encoding to UTF-8
  csharp/CoBuy.Web/wwwroot/index.html | Bin 161302 -> 79003 bytes
