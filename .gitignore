@@ -1,0 +1,27 @@
+# Data and large generated artifacts
+data/
+*.csv
+!results/*.csv
+*.npz
+*.tmp
+*.bin
+
+# Compiled binaries and caches
+__pycache__/
+*.py[cod]
+*.dll
+*.so
+*.o
+*.obj
+*.exp
+*.lib
+
+# Checkpoints and temporary logs
+checkpoints/
+*.log
+
+# Virtual environments and IDE files
+.venv/
+venv/
+.vscode/
+.idea/
