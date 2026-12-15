@@ -1,4 +1,4 @@
-env,workers,threads_per_worker,partitions,min_wall_s,median_wall_s,avg_worker_compute_s,comm_s,traffic_mb,comm_share_pct,speedup_vs_1w,efficiency_pct,karp_flatt_e,exact_match
-single_host_loopback,1,1,24,6.309,6.961,6.376,0.1996,3.519,2.87,1.000,100.0,0.0000,True
-single_host_loopback,2,1,24,4.119,4.338,3.724,0.1335,3.675,3.08,1.605,80.2,0.2462,True
-single_host_loopback,3,1,24,2.946,3.175,2.587,0.1137,3.831,3.58,2.192,73.1,0.1842,True
+env,power_source,power_plan,workers,threads_per_worker,partitions,min_wall_s,median_wall_s,avg_worker_compute_s,comm_s,traffic_mb,comm_share_pct,speedup_vs_1w,efficiency_pct,karp_flatt_e,exact_match
+single_host_loopback,Battery,Balanced,1,1,24,17.055,18.370,17.322,0.4991,3.519,2.72,1.000,100.0,0.0000,True
+single_host_loopback,Battery,Balanced,2,1,24,9.581,9.667,8.846,0.3456,3.675,3.58,1.900,95.0,0.0525,True
+single_host_loopback,Battery,Balanced,3,1,24,6.763,6.923,6.085,0.2966,3.831,4.28,2.654,88.5,0.0653,True
