@@ -71,6 +71,7 @@ public sealed class MasterNode
     private double _commSec;
     private int _resumedDone;
     private volatile bool _stopRequested;
+    private readonly List<object> _taskLogs = new();
 
     public MasterNode(
         string host, int port, string partitionsDir, string outDir,
@@ -288,6 +289,29 @@ public sealed class MasterNode
             var rules = RulesAndVerifier.BuildRules(freqItems, freqPairs, _totalBaskets);
             RulesAndVerifier.WriteOutputs(_outDir, freqItems, freqPairs, rules);
 
+            var runLog = new
+            {
+                engine = "csharp_dotnet10_tcp_son_plus_cpp17_openmp",
+                host = _host,
+                port = _port,
+                partitions = _partBaskets.Count,
+                total_baskets = _totalBaskets,
+                wall_s = res.WallSec,
+                comm_s = res.CommSec,
+                bytes_total = res.BytesTotal,
+                traffic_mb = Math.Round(res.BytesTotal / (1024.0 * 1024.0), 4),
+                failures_detected = res.FailuresDetected,
+                first_detection_s = res.FirstDetectionSec,
+                duplicates_ignored = res.DuplicatesIgnored,
+                resumed_done_tasks = res.ResumedDoneTasks,
+                frequent_items = freqItems.Count,
+                frequent_pairs = freqPairs.Count,
+                rules_count = rules.Count,
+                tasks = _taskLogs,
+            };
+            File.WriteAllText(Path.Combine(_outDir, "run_log.json"),
+                JsonSerializer.Serialize(runLog, new JsonSerializerOptions { WriteIndented = true }));
+
             res.FreqItems = freqItems.Count;
             res.FreqPairs = freqPairs.Count;
             res.RulesCount = rules.Count;
@@ -445,6 +469,18 @@ public sealed class MasterNode
                             }
 
                             SaveCheckpoint();
+                            lock (_aggLock)
+                            {
+                                _taskLogs.Add(new
+                                {
+                                    task_id = taskId,
+                                    pass_num = passNum,
+                                    worker_id = wid,
+                                    compute_s = Math.Round(compS, 5),
+                                    recv_comm_s = Math.Round(tRecv, 5),
+                                    recv_bytes = bRecv,
+                                });
+                            }
                             int doneTotal = _tm.ExportDoneStates().Count;
                             Log($"Pass {passNum} {taskId} DONE by {wid} (comp={compS:F3}s, total={doneTotal}/{_partBaskets.Count * 2})");
                             WriteStatusFile();

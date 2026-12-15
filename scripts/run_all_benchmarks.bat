@@ -9,8 +9,9 @@ cpp\bin\openmp_runner.exe --bench-threads --repeats 5 --phys-cores 4
 cpp\bin\openmp_runner.exe --bench-sched --threads 8 --repeats 5
 cpp\bin\openmp_runner.exe --bench-race-fs --repeats 5
 cpp\bin\openmp_runner.exe --bench-extensions
+csharp\dist\cluster\CoBuy.Cluster.exe env-check
 csharp\dist\cluster\CoBuy.Cluster.exe net-probe
 csharp\dist\cluster\CoBuy.Cluster.exe test-fault
-csharp\dist\cluster\CoBuy.Cluster.exe bench-scaling --repeats 3 --threads 2
+csharp\dist\cluster\CoBuy.Cluster.exe bench-scaling --repeats 5 --threads 2
 echo === All C++17 and C# benchmarks completed! ===
 pause

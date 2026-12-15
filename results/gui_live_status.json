@@ -1,1 +1,0 @@
-{"current_pass": 2, "pass1_done": 24, "pass1_total": 24, "pass2_done": 24, "pass2_total": 24, "workers": {"W1_Abubakar_Master": {"hostname": "Abubakar", "alive": true, "threads": 2, "physical_cores": 4, "tasks_completed": 48}}, "failures": [], "duplicates_ignored": 0, "elapsed_s": 9.87, "bytes_total": 3695090, "done": true}

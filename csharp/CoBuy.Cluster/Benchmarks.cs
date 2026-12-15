@@ -116,7 +116,7 @@ public static class Benchmarks
         return allOk ? 0 : 1;
     }
 
-    public static int RunScalingSuite(string root, int repeats = 3, int threadsPerWorker = 2)
+    public static int RunScalingSuite(string root, int repeats = 5, int threadsPerWorker = 2)
     {
         Console.WriteLine($"=== C# Distributed Strong & Weak Scaling (1, 2, 3 TCP Workers x {repeats} repeats) ===");
         string partsDir = Path.Combine(root, "data", "partitions_bin");

@@ -30,9 +30,13 @@ csharp/*/obj/
 *.obj
 *.pdb
 
-# Checkpoints and logs
+# Checkpoints, caches and logs
 checkpoints/
+__pycache__/
+*.pyc
 *.log
+results/gui_*/
+results/gui_live_status.json
 
 # IDE folders
 .vs/

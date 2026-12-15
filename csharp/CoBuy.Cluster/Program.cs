@@ -19,7 +19,7 @@ public static class Program
         string? statusFile = null;
         int threads = 4;
         int numPartitions = 0;
-        int repeats = 3;
+        int repeats = 5;
         double demoDelay = 0.0;
         bool resume = false;
 
@@ -61,6 +61,22 @@ public static class Program
             case "worker":
             {
                 WorkerNode.Run(masterHost, port, workerId, partitionsDir, threads, demoDelaySec: demoDelay, verbose: true);
+                return 0;
+            }
+            case "--env-check":
+            case "env-check":
+            {
+                var mem = GC.GetGCMemoryInfo();
+                double ramGb = mem.TotalAvailableMemoryBytes / (1024.0 * 1024.0 * 1024.0);
+                Console.WriteLine("=== CoBuy Runtime Hardware & Environment Check ===");
+                Console.WriteLine($"  Machine Name    : {Environment.MachineName}");
+                Console.WriteLine($"  OS              : {System.Runtime.InteropServices.RuntimeInformation.OSDescription}");
+                Console.WriteLine($"  Architecture    : {System.Runtime.InteropServices.RuntimeInformation.OSArchitecture}");
+                Console.WriteLine($"  Logical Threads : {Environment.ProcessorCount}");
+                Console.WriteLine($"  RAM Available   : {ramGb:F1} GB");
+                Console.WriteLine($"  .NET Runtime    : {Environment.Version}");
+                NativeKernel.EnsureInitialized();
+                Console.WriteLine("  C++ OpenMP DLL  : cpp/bin/count_pairs.dll loaded OK");
                 return 0;
             }
             case "--test-fault":
