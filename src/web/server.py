@@ -4,8 +4,8 @@ Zero external web dependencies (Python stdlib ThreadingHTTPServer).
 Exposes live REST endpoints for:
   - Full 9-column REES46 2019-Oct.csv dataset profiling & raw event browser
   - 24-partition map & live per-partition cluster assignment grid
-  - Interactive Execution Lab: Sequential (1T) vs C++ OpenMP Parallel (1/2/4/8T, static/dynamic/guided)
-  - Live 3-node Distributed SON Cluster & Fault-Tolerance demo (with live Kill Worker 3)
+  - Killable Execution Lab: Sequential (1T) vs C++ OpenMP Parallel (1/2/4/8T, static/dynamic/guided)
+  - Live 3-node Distributed SON Cluster & Fault-Tolerance demo (kill ANY worker live, or Stop All)
   - Brand/Category/Price-enriched Market Basket Rules Explorer (6,712 product + 54 category rules)
   - Part 2 & Part 3 benchmark tables, figures, 3-laptop hotspot setup, and 45 viva flashcards
 
@@ -18,7 +18,6 @@ from __future__ import annotations
 import argparse
 import csv
 import json
-import math
 import re
 import socket
 import subprocess
@@ -27,22 +26,15 @@ import threading
 import time
 import urllib.parse
 import webbrowser
-from collections import Counter
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-import numpy as np
-
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-import config
-from src.baseline.sequential import mine_sequential_from_arrays
-from src.common.io import build_rules, list_partition_paths, load_partition
-from src.kernel.wrapper import concat_partitions, count_pairs_native, decode_frequent_pairs_from_tri
 from tests.test_equal import compare_outputs
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -118,7 +110,7 @@ def _parse_viva_md() -> List[Dict[str, str]]:
             continue
         body = "\n".join(lines[1:])
         matches = re.finditer(
-            r"\*\*Q(\d+)\.\s*(.+?)\*\*\s*\n(.+?)(?=\n\*\*Q\d+\.|\Z)",
+            r"(?m)^(\d+)\.\s+\*\*(.+?)\*\*\s*\n(.+?)(?=\n\d+\.\s+\*\*|\n---|\Z)",
             body,
             flags=re.DOTALL,
         )
@@ -141,7 +133,8 @@ def _enrich_product(pid: str) -> Dict[str, Any]:
     brand = meta.get("brand") or "Unbranded"
     ccode = meta.get("category_code") or f"cat#{meta.get('category_id', '?')}"
     price = meta.get("price")
-    label = f"{brand.title()} · {ccode.split('.')[-1]}"
+    short_cat = ccode.split(".")[-1] if "." in ccode else ccode
+    label = f"{brand.title()} · {short_cat}"
     return {
         "brand": brand,
         "category_code": ccode,
@@ -152,197 +145,159 @@ def _enrich_product(pid: str) -> Dict[str, Any]:
 
 
 class ExecutionLabController:
-    """Runs live Sequential (1-core Python) or Shared-Memory OpenMP (C++ DLL) jobs
-    on user-selected dataset partitions so users can directly compare execution
-    strategies and inspect per-thread workload balance in real time.
-    """
+    """Runs live Sequential or OpenMP C++ jobs in a killable OS subprocess."""
 
     def __init__(self) -> None:
         self.lock = threading.Lock()
         self.running = False
+        self.cancelled = False
+        self.proc: Optional[subprocess.Popen] = None
+        self.status_file = RESULTS_DIR / "web_lab_status.json"
+        self.result_file = RESULTS_DIR / "web_lab_result.json"
+        self.started_at: float = 0.0
         self.current: Dict[str, Any] = {}
         self.history: List[Dict[str, Any]] = []
 
     def start(self, mode: str, num_partitions: int, threads: int, schedule: str) -> Dict[str, Any]:
         with self.lock:
             if self.running:
-                return {"ok": False, "error": "An Execution Lab run is already in progress."}
+                return {"ok": False, "error": "An Execution Lab run is already active. Click Stop / Kill first."}
             self.running = True
+            self.cancelled = False
+            self.started_at = time.perf_counter()
+            for p in (self.status_file, self.result_file):
+                if p.exists():
+                    try:
+                        p.unlink()
+                    except OSError:
+                        pass
             self.current = {
                 "mode": mode,
                 "num_partitions": num_partitions,
                 "threads": 1 if mode == "sequential" else threads,
                 "schedule": "single-thread" if mode == "sequential" else schedule,
-                "stage": "Loading binary partitions...",
-                "progress_pct": 5,
-                "started_at": time.perf_counter(),
+                "stage": "Launching process...",
+                "progress_pct": 4,
                 "error": None,
+                "cancelled": False,
             }
 
-        t = threading.Thread(
-            target=self._run_worker,
-            args=(mode, num_partitions, threads, schedule),
-            daemon=True,
-        )
-        t.start()
+        cmd = [
+            PY, "-m", "src.web.lab_worker",
+            "--mode", mode,
+            "--num-partitions", str(num_partitions),
+            "--threads", str(threads),
+            "--schedule", schedule,
+            "--status-file", str(self.status_file),
+            "--result-file", str(self.result_file),
+        ]
+        proc = subprocess.Popen(cmd, cwd=str(PROJECT_ROOT), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        with self.lock:
+            self.proc = proc
+
+        threading.Thread(target=self._watch, args=(proc,), daemon=True).start()
+        return {"ok": True, "pid": proc.pid}
+
+    def stop(self) -> Dict[str, Any]:
+        with self.lock:
+            proc = self.proc
+            if not self.running or proc is None:
+                return {"ok": False, "error": "No Execution Lab process is running."}
+            self.cancelled = True
+            self.running = False
+            self.current["stage"] = "Stopped / killed by user."
+            self.current["cancelled"] = True
+            self.current["progress_pct"] = 0
+        try:
+            proc.kill()
+        except Exception:
+            pass
         return {"ok": True}
 
-    def _run_worker(self, mode: str, num_partitions: int, threads: int, schedule: str) -> None:
-        t_start = time.perf_counter()
-        try:
-            all_paths = list_partition_paths(config.PARTITIONS_DIR)
-            chosen_paths = all_paths[: max(1, min(num_partitions, len(all_paths)))]
-            partitions = []
-            total_baskets = 0
-            total_items = 0
-            t_load0 = time.perf_counter()
-            for idx, p in enumerate(chosen_paths):
-                items, offsets = load_partition(p)
-                partitions.append((items, offsets))
-                total_baskets += max(0, len(offsets) - 1)
-                total_items += len(items)
-                with self.lock:
-                    self.current["stage"] = f"Loaded partition P{idx:02d} ({idx+1}/{len(chosen_paths)})"
-                    self.current["progress_pct"] = int(5 + 20 * (idx + 1) / len(chosen_paths))
-            load_s = time.perf_counter() - t_load0
+    def _watch(self, proc: subprocess.Popen) -> None:
+        out_lines = []
+        if proc.stdout:
+            for line in proc.stdout:
+                out_lines.append(line.rstrip())
+        rc = proc.wait()
 
-            if mode == "sequential":
-                with self.lock:
-                    self.current["stage"] = f"Running 1-thread Sequential Python Apriori on {total_baskets:,} baskets..."
-                    self.current["progress_pct"] = 40
-                res = mine_sequential_from_arrays(partitions, support_ratio=config.DEFAULT_SUPPORT_RATIO)
-                singles_s = float(res["timings"]["count_singles"])
-                pairs_s = float(res["timings"]["count_pairs"])
-                reduce_s = 0.0
-                rules_s = float(res["timings"]["make_rules"])
-                freq_items = res["frequent_items"]
-                freq_pairs = res["frequent_pairs"]
-                rules = res["rules"]
-                pair_checks = int(res["pair_checks"])
-                thread_work = [pair_checks]
-            else:
-                with self.lock:
-                    self.current["stage"] = f"Counting frequent single products ({len(chosen_paths)} partitions)..."
-                    self.current["progress_pct"] = 35
-                t0 = time.perf_counter()
-                single_counts: Counter = Counter()
-                for items, _ in partitions:
-                    if len(items):
-                        u, c = np.unique(items, return_counts=True)
-                        for pid, cnt in zip(u.tolist(), c.tolist()):
-                            single_counts[pid] += cnt
-                min_count = max(2, int(math.ceil(config.DEFAULT_SUPPORT_RATIO * total_baskets)))
-                freq_items = {pid: cnt for pid, cnt in single_counts.items() if cnt >= min_count}
-                singles_s = time.perf_counter() - t0
+        with self.lock:
+            was_cancelled = self.cancelled
+        if was_cancelled:
+            return
 
-                with self.lock:
-                    self.current["stage"] = f"Running C++ OpenMP ({threads}T, schedule={schedule}) on {total_baskets:,} baskets..."
-                    self.current["progress_pct"] = 60
-                all_items, all_offsets = concat_partitions(partitions)
-                freq_ids = np.array(sorted(freq_items.keys()), dtype=np.int32)
-                tri, twork, comp_s, red_s = count_pairs_native(
-                    all_items,
-                    all_offsets,
-                    freq_ids,
-                    num_threads=threads,
-                    schedule=schedule,
-                    chunk_size=1024,
-                )
-                pairs_s = float(comp_s)
-                reduce_s = float(red_s)
-                thread_work = [int(x) for x in twork.tolist()]
-                pair_checks = sum(thread_work)
-
-                with self.lock:
-                    self.current["stage"] = "Extracting exact pairs & building rules..."
-                    self.current["progress_pct"] = 90
-                t_r0 = time.perf_counter()
-                freq_pairs = decode_frequent_pairs_from_tri(tri, freq_ids, min_count)
-                rules = build_rules(freq_items, freq_pairs, total_baskets)
-                rules_s = time.perf_counter() - t_r0
-
-            total_s = time.perf_counter() - t_start
-            # Format top 8 mined rules with real Brand + Category + Price
-            top_rules = []
-            for ant, cons, sup, conf, lift in sorted(rules, key=lambda r: (-r[4], -r[2]))[:8]:
-                ea = _enrich_product(str(ant))
-                ec = _enrich_product(str(cons))
-                top_rules.append(
-                    {
-                        "ant_id": int(ant),
-                        "cons_id": int(cons),
-                        "ant_label": ea["label"],
-                        "ant_price": ea["price"],
-                        "cons_label": ec["label"],
-                        "cons_price": ec["price"],
-                        "support": int(sup),
-                        "confidence": round(float(conf), 4),
-                        "lift": round(float(lift), 2),
-                    }
-                )
-
-            # Check exactness against any previous run with same num_partitions
-            exact_note = "Baseline recorded for this partition count"
+        if rc != 0 or not self.result_file.exists():
+            err_msg = out_lines[-1] if out_lines else f"Process exited with code {rc}"
             with self.lock:
-                for prev in self.history:
-                    if prev["num_partitions"] == len(chosen_paths):
-                        same = (
-                            prev["freq_items"] == len(freq_items)
-                            and prev["freq_pairs"] == len(freq_pairs)
-                            and prev["rules_count"] == len(rules)
-                        )
-                        exact_note = (
-                            f"EXACT MATCH with {prev['label']} ({len(freq_items):,} items, {len(freq_pairs):,} pairs, {len(rules):,} rules)"
-                            if same
-                            else "Mismatch detected!"
-                        )
-                        break
+                self.current["stage"] = f"Error: {err_msg}"
+                self.current["error"] = err_msg
+                self.running = False
+            return
 
-                label = (
-                    f"Sequential (1T)"
-                    if mode == "sequential"
-                    else f"OpenMP C++ ({threads}T, {schedule})"
-                )
-                entry = {
-                    "id": len(self.history) + 1,
-                    "mode": mode,
-                    "label": label,
-                    "num_partitions": len(chosen_paths),
-                    "total_baskets": total_baskets,
-                    "total_items": total_items,
-                    "threads": 1 if mode == "sequential" else threads,
-                    "schedule": "single-thread" if mode == "sequential" else schedule,
-                    "load_s": round(load_s, 3),
-                    "singles_s": round(singles_s, 3),
-                    "pairs_s": round(pairs_s, 3),
-                    "reduce_s": round(reduce_s, 3),
-                    "rules_s": round(rules_s, 3),
-                    "total_s": round(total_s, 3),
-                    "compute_only_s": round(singles_s + pairs_s + reduce_s, 3),
-                    "pair_checks": pair_checks,
-                    "freq_items": len(freq_items),
-                    "freq_pairs": len(freq_pairs),
-                    "rules_count": len(rules),
-                    "thread_work": thread_work,
-                    "exact_note": exact_note,
-                    "top_rules": top_rules,
+        data = _read_json(self.result_file)
+        # Enrich top_rules with brand, category, and price
+        enriched_rules = []
+        for r in data.get("top_rules", []):
+            ea = _enrich_product(str(r["ant_id"]))
+            ec = _enrich_product(str(r["cons_id"]))
+            enriched_rules.append(
+                {
+                    **r,
+                    "ant_label": ea["label"],
+                    "ant_price": ea["price"],
+                    "cons_label": ec["label"],
+                    "cons_price": ec["price"],
                 }
-                self.history.insert(0, entry)
-                self.history = self.history[:12]
-                self.current = {**entry, "stage": "Completed!", "progress_pct": 100, "error": None}
-                self.running = False
-        except Exception as exc:
-            with self.lock:
-                self.current["stage"] = f"Error: {exc}"
-                self.current["error"] = str(exc)
-                self.running = False
+            )
+        data["top_rules"] = enriched_rules
+
+        mode = data["mode"]
+        label = (
+            "Sequential (1 Thread)"
+            if mode == "sequential"
+            else f"OpenMP C++ ({data['threads']}T · {data['schedule']})"
+        )
+        data["label"] = label
+
+        with self.lock:
+            exact_note = "Baseline recorded for this partition slice"
+            for prev in self.history:
+                if prev["num_partitions"] == data["num_partitions"]:
+                    same = (
+                        prev["freq_items"] == data["freq_items"]
+                        and prev["freq_pairs"] == data["freq_pairs"]
+                        and prev["rules_count"] == data["rules_count"]
+                    )
+                    if same:
+                        ratio = prev["total_s"] / max(data["total_s"], 0.001)
+                        spd_txt = (
+                            f" · {ratio:.2f}x faster than {prev['label']}"
+                            if ratio > 1.05
+                            else f" · {(1/ratio):.2f}x slower than {prev['label']}"
+                            if ratio < 0.95
+                            else ""
+                        )
+                        exact_note = f"EXACT MATCH with {prev['label']}{spd_txt}"
+                    else:
+                        exact_note = "Mismatch detected!"
+                    break
+            data["exact_note"] = exact_note
+            data["id"] = len(self.history) + 1
+            self.history.insert(0, data)
+            self.history = self.history[:12]
+            self.current = {**data, "stage": "Completed!", "progress_pct": 100, "error": None, "cancelled": False}
+            self.running = False
 
     def status(self) -> Dict[str, Any]:
+        snap = _read_json(self.status_file) if self.status_file.exists() else {}
         with self.lock:
             cur = dict(self.current)
-            if self.running and "started_at" in cur:
-                cur["elapsed_s"] = round(time.perf_counter() - cur["started_at"], 2)
-            cur.pop("started_at", None)
+            if self.running:
+                if snap.get("stage"):
+                    cur["stage"] = snap["stage"]
+                if "progress_pct" in snap:
+                    cur["progress_pct"] = snap["progress_pct"]
+                cur["elapsed_s"] = round(time.perf_counter() - self.started_at, 1)
             return {
                 "running": self.running,
                 "current": cur,
@@ -357,15 +312,16 @@ class ClusterController:
         self.lock = threading.Lock()
         self.running = False
         self.mode = "local"
+        self.demo_pace = True
         self.master_proc: Optional[subprocess.Popen] = None
         self.worker_procs: Dict[str, subprocess.Popen] = {}
+        self.killed_workers: List[str] = []
         self.status_file = RESULTS_DIR / "web_live_status.json"
         self.out_dir = RESULTS_DIR / "web_live_run"
         self.logs: List[str] = []
         self.started_at: float = 0.0
         self.verified_ok: Optional[bool] = None
         self.verified_msg: str = ""
-        self.worker3_killed: bool = False
 
     def _append_log(self, line: str) -> None:
         with self.lock:
@@ -373,17 +329,18 @@ class ClusterController:
             if len(self.logs) > 250:
                 self.logs = self.logs[-250:]
 
-    def start(self, mode: str, threads: int) -> Dict[str, Any]:
+    def start(self, mode: str, threads: int, demo_pace: bool = True) -> Dict[str, Any]:
         with self.lock:
             if self.running:
-                return {"ok": False, "error": "A cluster run is already in progress."}
+                return {"ok": False, "error": "Cluster is already running. Click Stop All first."}
             self.running = True
             self.mode = mode
+            self.demo_pace = demo_pace
             self.logs = []
             self.worker_procs = {}
+            self.killed_workers = []
             self.verified_ok = None
             self.verified_msg = ""
-            self.worker3_killed = False
             self.started_at = time.perf_counter()
 
         if self.status_file.exists():
@@ -400,6 +357,7 @@ class ClusterController:
 
         host = "127.0.0.1" if mode == "local" else "0.0.0.0"
         port = 5065 if mode == "local" else 5000
+        demo_delay = 0.45 if demo_pace else 0.0
 
         m_cmd = [
             PY, "-m", "src.cluster.master",
@@ -409,7 +367,8 @@ class ClusterController:
             "--checkpoint", str(ckpt),
             "--status-file", str(self.status_file),
         ]
-        self._append_log(f"[WebUI] Launching Master on {host}:{port} (mode={mode}, threads/worker={threads})...")
+        pace_lbl = "Visual Demo Pace (easy to click Kill!)" if demo_pace else "Full Speed"
+        self._append_log(f"[WebUI] Starting Master on {host}:{port} | {pace_lbl} | {threads} OpenMP threads/worker")
         m_proc = subprocess.Popen(
             m_cmd, cwd=str(PROJECT_ROOT), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
         )
@@ -417,13 +376,14 @@ class ClusterController:
             self.master_proc = m_proc
 
         threading.Thread(target=self._watch_master, args=(m_proc,), daemon=True).start()
-        threading.Thread(target=self._launch_workers, args=(mode, port, threads), daemon=True).start()
+        threading.Thread(target=self._launch_workers, args=(mode, port, threads, demo_delay), daemon=True).start()
         return {"ok": True, "host": host, "port": port, "mode": mode}
 
-    def _launch_workers(self, mode: str, port: int, threads: int) -> None:
-        time.sleep(0.7)
-        if not self.running:
-            return
+    def _launch_workers(self, mode: str, port: int, threads: int, demo_delay: float) -> None:
+        time.sleep(0.55)
+        with self.lock:
+            if not self.running:
+                return
         worker_ids = ["W1_Abubakar", "W2_Ahmad", "W3_Umer"] if mode == "local" else ["W1_Abubakar_Master"]
         for wid in worker_ids:
             cmd = [
@@ -433,10 +393,15 @@ class ClusterController:
                 "--worker-id", wid,
                 "--threads", str(threads),
             ]
+            if demo_delay > 0:
+                cmd += ["--demo-delay", str(demo_delay)]
             p = subprocess.Popen(cmd, cwd=str(PROJECT_ROOT), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             with self.lock:
+                if not self.running:
+                    p.kill()
+                    return
                 self.worker_procs[wid] = p
-            self._append_log(f"[WebUI] Started {wid} (PID {p.pid}, {threads} OpenMP threads)")
+            self._append_log(f"[WebUI] Connected {wid} (PID {p.pid}, {threads} OpenMP threads)")
 
     def _watch_master(self, m_proc: subprocess.Popen) -> None:
         if m_proc.stdout:
@@ -445,13 +410,17 @@ class ClusterController:
         rc = m_proc.wait()
 
         with self.lock:
+            was_running = self.running
             workers = list(self.worker_procs.values())
         for p in workers:
             if p.poll() is None:
                 try:
-                    p.wait(timeout=3)
+                    p.wait(timeout=2)
                 except Exception:
                     p.kill()
+
+        if not was_running:
+            return
 
         ok = False
         msg = f"Master exited with code {rc}"
@@ -464,36 +433,55 @@ class ClusterController:
             self.verified_ok = ok
             self.verified_msg = msg
 
-    def kill_worker3(self) -> Dict[str, Any]:
+    def kill_worker(self, worker_id: str = "W3_Umer") -> Dict[str, Any]:
         with self.lock:
-            p = self.worker_procs.get("W3_Umer")
+            if not self.running:
+                return {"ok": False, "error": "Cluster is not running."}
+            alive_local = [wid for wid, p in self.worker_procs.items() if p.poll() is None]
+            if len(alive_local) <= 1 and self.mode == "local":
+                return {"ok": False, "error": "At least 1 worker must stay alive so tasks can finish! Use Stop All to abort the entire cluster."}
+            p = self.worker_procs.get(worker_id)
             if not p or p.poll() is not None:
-                return {"ok": False, "error": "Worker 3 is not currently running."}
-            p.kill()
-            self.worker3_killed = True
-        self._append_log("!!! [FAULT INJECTED] KILLED W3_Umer LIVE — Watch Master detect & reassign tasks !!!")
-        return {"ok": True}
+                return {"ok": False, "error": f"{worker_id} is not running locally (or already killed)."}
+            try:
+                p.kill()
+            except Exception:
+                pass
+            if worker_id not in self.killed_workers:
+                self.killed_workers.append(worker_id)
+        self._append_log(f"!!! [FAULT INJECTED] KILLED {worker_id} LIVE — Master will detect failure & reassign its partitions !!!")
+        return {"ok": True, "worker_id": worker_id}
 
     def stop(self) -> Dict[str, Any]:
         with self.lock:
             self.running = False
             mp = self.master_proc
             wps = list(self.worker_procs.values())
+            self.verified_ok = None
+            self.verified_msg = "Cluster stopped by user."
         if mp and mp.poll() is None:
-            mp.terminate()
+            try:
+                mp.kill()
+            except Exception:
+                pass
         for p in wps:
             if p.poll() is None:
-                p.kill()
-        self._append_log("[WebUI] Cluster stopped by user.")
+                try:
+                    p.kill()
+                except Exception:
+                    pass
+        self._append_log("[WebUI] STOPPED ALL processes (Master + Workers killed cleanly).")
         return {"ok": True}
 
     def status(self) -> Dict[str, Any]:
         snap = _read_json(self.status_file) if self.status_file.exists() else {}
         with self.lock:
-            elapsed = round(time.perf_counter() - self.started_at, 2) if self.running else snap.get("elapsed_s", 0.0)
+            elapsed = round(time.perf_counter() - self.started_at, 1) if self.running else snap.get("elapsed_s", 0.0)
+            killable = [wid for wid, p in self.worker_procs.items() if p.poll() is None]
             return {
                 "running": self.running,
                 "mode": self.mode,
+                "demo_pace": self.demo_pace,
                 "elapsed_s": elapsed,
                 "current_pass": snap.get("current_pass", 1),
                 "pass1_done": snap.get("pass1_done", 0),
@@ -502,10 +490,11 @@ class ClusterController:
                 "pass2_total": snap.get("pass2_total", 24),
                 "partitions": snap.get("partitions", []),
                 "workers": snap.get("workers", {}),
+                "killable_workers": killable,
+                "killed_workers": list(self.killed_workers),
                 "failures": snap.get("failures", []),
                 "duplicates_ignored": snap.get("duplicates_ignored", 0),
                 "bytes_total": snap.get("bytes_total", 0),
-                "worker3_killed": self.worker3_killed,
                 "verified_ok": self.verified_ok,
                 "verified_msg": self.verified_msg,
                 "logs": list(self.logs[-80:]),
@@ -517,11 +506,9 @@ LAB = ExecutionLabController()
 
 
 def build_dataset_payload() -> Dict[str, Any]:
-    profile = _read_json(RESULTS_DIR / "dataset_rich_profile.json")
-    partitions = _read_csv_dicts(RESULTS_DIR / "preprocessing_stats.csv")
     return {
-        "profile": profile,
-        "partitions": partitions,
+        "profile": _read_json(RESULTS_DIR / "dataset_rich_profile.json"),
+        "partitions": _read_csv_dicts(RESULTS_DIR / "preprocessing_stats.csv"),
     }
 
 
@@ -679,44 +666,42 @@ class CoBuyHandler(BaseHTTPRequestHandler):
         if path in ("/", "/index.html"):
             self._send_file(STATIC_DIR / "index.html", "text/html; charset=utf-8")
             return
-
         if path == "/api/overview":
             self._send_json(build_overview_payload())
             return
-
         if path == "/api/dataset":
             self._send_json(build_dataset_payload())
             return
-
         if path == "/api/events":
-            et = qs.get("type", ["all"])[0]
-            br = qs.get("brand", [""])[0]
-            cat = qs.get("cat", [""])[0]
-            part = qs.get("partition", [""])[0]
-            q = qs.get("q", [""])[0]
-            limit = int(qs.get("limit", ["60"])[0])
-            self._send_json(query_events(et, br, cat, part, q, min(limit, 300)))
+            self._send_json(
+                query_events(
+                    qs.get("type", ["all"])[0],
+                    qs.get("brand", [""])[0],
+                    qs.get("cat", [""])[0],
+                    qs.get("partition", [""])[0],
+                    qs.get("q", [""])[0],
+                    min(int(qs.get("limit", ["40"])[0]), 300),
+                )
+            )
             return
-
         if path == "/api/rules":
-            rtype = qs.get("type", ["product"])[0]
-            q = qs.get("q", [""])[0]
-            min_lift = float(qs.get("min_lift", ["0"])[0] or 0)
-            limit = int(qs.get("limit", ["120"])[0])
-            self._send_json(query_rules(rtype, q, min_lift, min(limit, 500)))
+            self._send_json(
+                query_rules(
+                    qs.get("type", ["product"])[0],
+                    qs.get("q", [""])[0],
+                    float(qs.get("min_lift", ["0"])[0] or 0),
+                    min(int(qs.get("limit", ["100"])[0]), 500),
+                )
+            )
             return
-
         if path == "/api/lab/status":
             self._send_json(LAB.status())
             return
-
         if path == "/api/cluster/status":
             self._send_json(CONTROLLER.status())
             return
-
         if path.startswith("/figures/"):
-            fname = Path(path).name
-            self._send_file(FIGURES_DIR / fname, "image/png")
+            self._send_file(FIGURES_DIR / Path(path).name, "image/png")
             return
 
         self.send_error(HTTPStatus.NOT_FOUND, "Not found")
@@ -727,23 +712,31 @@ class CoBuyHandler(BaseHTTPRequestHandler):
         body = self._read_json_body()
 
         if path == "/api/lab/run":
-            mode = str(body.get("mode", "openmp"))
-            num_parts = int(body.get("num_partitions", 4))
-            threads = int(body.get("threads", 8))
-            schedule = str(body.get("schedule", "dynamic"))
-            self._send_json(LAB.start(mode, num_parts, threads, schedule))
+            self._send_json(
+                LAB.start(
+                    str(body.get("mode", "openmp")),
+                    int(body.get("num_partitions", 4)),
+                    int(body.get("threads", 8)),
+                    str(body.get("schedule", "dynamic")),
+                )
+            )
             return
-
+        if path == "/api/lab/stop":
+            self._send_json(LAB.stop())
+            return
         if path == "/api/cluster/start":
-            mode = str(body.get("mode", "local"))
-            threads = int(body.get("threads", 2))
-            self._send_json(CONTROLLER.start(mode, threads))
+            self._send_json(
+                CONTROLLER.start(
+                    str(body.get("mode", "local")),
+                    int(body.get("threads", 2)),
+                    bool(body.get("demo_pace", True)),
+                )
+            )
             return
-
         if path == "/api/cluster/kill":
-            self._send_json(CONTROLLER.kill_worker3())
+            wid = str(body.get("worker_id", "W3_Umer"))
+            self._send_json(CONTROLLER.kill_worker(wid))
             return
-
         if path == "/api/cluster/stop":
             self._send_json(CONTROLLER.stop())
             return
@@ -773,6 +766,7 @@ def main() -> None:
         server.serve_forever()
     except KeyboardInterrupt:
         print("\nStopping CoBuy Web Dashboard...")
+        LAB.stop()
         CONTROLLER.stop()
         server.shutdown()
 

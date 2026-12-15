@@ -91,6 +91,7 @@ def run_worker(
     fail_after_tasks: int = 0,
     delay_on_task_num: int = 0,
     delay_sec: float = 0.0,
+    demo_delay: float = 0.0,
     verbose: bool = True,
 ) -> Dict:
     hw = detect_hardware()
@@ -201,6 +202,9 @@ def run_worker(
                     pause_hb.clear()
                     log(f"Resumed after pause on {task_id}; sending late result...")
 
+                if demo_delay > 0:
+                    time.sleep(demo_delay)
+
                 t_c0 = time.perf_counter()
                 if pass_num == 1:
                     uniq_ids, counts = np.unique(items, return_counts=True)
@@ -292,6 +296,7 @@ def main():
     ap.add_argument("--fail-after-tasks", type=int, default=0, help="Simulate worker crash after N tasks")
     ap.add_argument("--delay-on-task", type=int, default=0, help="Simulate pause on task N (duplicate test)")
     ap.add_argument("--delay-sec", type=float, default=0.0, help="Seconds to pause for duplicate test")
+    ap.add_argument("--demo-delay", type=float, default=0.0, help="Optional pacing per task for live UI demo")
     args = ap.parse_args()
 
     run_worker(
@@ -306,6 +311,7 @@ def main():
         fail_after_tasks=args.fail_after_tasks,
         delay_on_task_num=args.delay_on_task,
         delay_sec=args.delay_sec,
+        demo_delay=args.demo_delay,
     )
 
 
