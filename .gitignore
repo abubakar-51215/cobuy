@@ -2,6 +2,7 @@
 data/
 *.csv
 !results/*.csv
+!results/**/*.csv
 *.npz
 *.tmp
 *.bin

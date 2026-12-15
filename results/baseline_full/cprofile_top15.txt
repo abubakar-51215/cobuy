@@ -1,0 +1,23 @@
+         41901365 function calls (41900990 primitive calls) in 78.448 seconds
+
+   Ordered by: cumulative time
+   List reduced from 572 to 15 due to restriction <15>
+
+   ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+        1    0.055    0.055   78.447   78.447 D:\PDC Project\cobuy\src\baseline\sequential.py:175(run_sequential)
+        1   57.137   57.137   74.641   74.641 D:\PDC Project\cobuy\src\baseline\sequential.py:42(mine_sequential_from_arrays)
+ 23160201   10.042    0.000   10.042    0.000 {method 'get' of 'dict' objects}
+ 13865984    4.393    0.000    4.393    0.000 {method 'append' of 'list' objects}
+        1    0.000    0.000    2.545    2.545 D:\PDC Project\cobuy\src\common\env_check.py:26(detect_hardware)
+        1    0.000    0.000    2.371    2.371 D:\PDC Project\cobuy\src\common\env_check.py:18(_run_cmd)
+        1    0.000    0.000    2.371    2.371 C:\Python314\Lib\subprocess.py:424(check_output)
+        1    0.000    0.000    2.370    2.370 C:\Python314\Lib\subprocess.py:513(run)
+        1    0.000    0.000    2.338    2.338 C:\Python314\Lib\subprocess.py:1177(communicate)
+        1    0.000    0.000    2.326    2.326 C:\Python314\Lib\subprocess.py:1622(_communicate)
+        1    0.000    0.000    2.326    2.326 C:\Python314\Lib\threading.py:1097(join)
+        1    0.000    0.000    2.325    2.325 {method 'join' of '_thread._ThreadHandle' objects}
+        1    0.000    0.000    2.325    2.325 C:\Python314\Lib\threading.py:1030(_bootstrap)
+        1    0.000    0.000    2.325    2.325 C:\Python314\Lib\threading.py:1065(_bootstrap_inner)
+        1    0.000    0.000    2.324    2.324 {method 'run' of '_contextvars.Context' objects}
+
+
