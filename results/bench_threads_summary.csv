@@ -1,5 +1,5 @@
-threads,physical_cores,median_singles_s,median_compute_s,median_reduce_s,median_kernel_s,kernel_speedup,efficiency_vs_threads_pct,efficiency_vs_phys_cores_pct,karp_flatt_e,median_e2e_s,e2e_speedup,seq_median_e2e_s,speedup_vs_seq,efficiency_vs_seq_phys_pct
-1,4,0.1812,2.2563,0.0064,2.2621,1.000,100.00,100.00,0.0000,2.5734,1.000,2.3328,0.907,90.65
-2,4,0.2388,1.6109,0.0123,1.6227,1.394,69.70,69.70,0.4347,1.9929,1.291,2.3328,1.171,58.53
-4,4,0.1626,0.6291,0.0155,0.6431,3.518,87.94,87.94,0.0457,0.9589,2.684,2.3328,2.433,60.82
-8,4,0.1818,0.3753,0.0273,0.4029,5.615,70.19,140.37,-0.0959,0.7438,3.460,2.3328,3.136,78.41
+threads,physical_cores,omp_proc_bind,omp_places,load_once_s,median_singles_s,median_compute_s,median_reduce_s,min_kernel_s,median_kernel_s,kernel_speedup,efficiency_vs_threads_pct,efficiency_vs_phys_cores_pct,karp_flatt_e,smt_note,min_e2e_s,median_e2e_s,e2e_speedup,seq_min_e2e_s,seq_median_e2e_s,min_speedup_vs_seq,speedup_vs_seq,efficiency_vs_seq_phys_pct
+1,4,spread,cores,0.1081,0.1884,2.6432,0.0000,1.7397,2.6432,1.000,100.00,100.00,0.0000,physical_cores,1.9921,2.9763,1.000,1.8150,3.3140,0.911,1.113,111.34
+2,4,spread,cores,0.1081,0.2204,1.4671,0.0165,0.8856,1.4840,1.781,89.06,89.06,0.1229,physical_cores,1.2566,1.8795,1.584,1.8150,3.3140,1.444,1.763,88.16
+4,4,spread,cores,0.1081,0.1646,0.6150,0.0149,0.4976,0.6292,4.201,105.02,105.02,-0.0159,physical_cores,0.7746,0.9530,3.123,1.8150,3.3140,2.343,3.477,86.94
+8,4,spread,cores,0.1081,0.2117,0.3937,0.0285,0.3319,0.4222,6.261,78.26,156.53,0.0397,SMT_latency_hiding_exceeds_phys_cores,0.6840,0.8254,3.606,1.8150,3.3140,2.653,4.015,100.37

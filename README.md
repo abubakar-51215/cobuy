@@ -134,11 +134,11 @@ Plug all three laptops into AC power and set Windows Power Mode to **Best perfor
 | Experiment | Measured Result | Verification |
 | :--- | :--- | :--- |
 | **Apriori Pruning (Full 42.45M Rows)** | `13.91B` possible pairs -> `10.35M` (`99.9256%` eliminated) | `4,551` items, `3,356` pairs, `6,712` rules |
-| **C++17 OpenMP Scaling (4C / 8T, 5-run median)** | Sequential `2.333 s` -> OpenMP 8T **`0.744 s` E2E (`3.14x` vs. sequential, `78.4%` eff vs. 4 physical cores)**; kernel `2.262 s` (1T) -> `0.643 s` (4T, `3.52x`) -> `0.403 s` (8T, `5.61x`) | `20/20` runs exact (`0.00e+00` diff) |
+| **C++17 OpenMP Scaling (4C / 8T, interleaved 5-run)** | Sequential `3.31 s` med (`1.82 s` min) -> OpenMP 8T **`0.825 s` med (`4.01x` med / `2.65x` min vs. seq)**; kernel `2.64 s` (1T) -> `1.48 s` (2T, `1.78x`) -> `0.629 s` (4T, `4.20x`) -> `0.422 s` (8T, `6.26x`, `KF(p=8)=0.040`) | `20/20` runs exact (`0.00e+00` diff) |
 | **Scheduling Under Clustered Skew** | `static`: `0.276 s` (`6.52x` imbalance) vs `dynamic(1024)`: `0.069 s` (`1.36x`, `3.99x` faster) | Identical counts |
 | **Race Condition vs. False Sharing** | Unprotected shared table lost `649–864` updates/run (`0` with private tables); tight-loop false-sharing micro-benchmark: `1.01x` at 1T -> `1.43x` at 4T -> `1.97x` at 8T with `alignas(64)` | Exact match |
-| **C# Distributed Strong & Weak Scaling (5-run median)** | Strong (24 shards): `7.97 s` (1W) -> `4.00 s` (2W, `1.99x`) -> `2.99 s` (3W, `2.67x`, `89.0%` eff, `KF = 0.062`, comm `5.48%`); Weak (8/16/24 shards): `3.06 s -> 2.76 s -> 3.04 s` (`-0.8%` growth, `100.8%` eff) | All exact (`0.00E+000`) |
-| **C# Distributed Fault Tolerance (6 Scenarios)** | Pass-1 25% crash (`+15.2%`, detect `0.31 s`), 50% crash (`-0.1%`, `<0.01 s`), Pass-2 75% crash (`-3.6%`), >6 s late duplicate (`detect 6.24 s, dup=1`), Master `--resume` (`13` tasks restored, workers auto-reconnected) | All 6/6 `EXACT MATCH (0.00E+000)` |
+| **Single-Host Loopback Scaling (1–3W x 1T, 5 runs)** | Strong (24 shards): `6.96 s` (1W) -> `4.34 s` (2W, `1.60x`) -> `3.18 s` (3W, `2.19x`, `73.1%` eff, `KF = 0.184`, uncapped comm `3.6%`); Weak (8/16/24 shards): `2.83 s -> 3.13 s -> 3.21 s` (`+13.7%` growth, `87.9%` eff). *(Physical 3-laptop T4/T5 pending hotspot run.)* | All exact (`0.00E+000`); raw CSV saved |
+| **C# Fault Tolerance (6 Scenarios x 5 Runs, 3W x 1T)** | Mid-compute crash: 25% (`+32.4%`), 50% (`+24.7%`), 75% (`+13.8%`); >5.5 s silent pause (`detect 5.539 s med / 5.597 s max`); Master `--resume` (`+11.9%`, `14` tasks restored, workers auto-reconnected) | All 30/30 runs `EXACT MATCH (0.00E+000)` |
 | **Complexity Extensions** | PCY 2M buckets pruned `31%` (exact); `54` category rules (`shoes.keds -> shoes`, lift `11.90x`); `cap=50` gave `99%` recall | Verified against baseline |
 
 | OpenMP Thread Scaling | Live Fault-Tolerance Recovery | Distributed Scaling |

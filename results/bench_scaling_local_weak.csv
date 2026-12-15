@@ -1,4 +1,4 @@
-env,workers,threads_per_worker,partitions,median_wall_s,time_growth_pct,scaled_speedup,weak_efficiency_pct,traffic_mb
-local_loopback_csharp,1,2,8,3.059,0.0,1.000,100.0,1.231
-local_loopback_csharp,2,2,16,2.759,-9.8,2.218,110.9,2.516
-local_loopback_csharp,3,2,24,3.035,-0.8,3.024,100.8,3.832
+env,workers,threads_per_worker,partitions,min_wall_s,median_wall_s,time_growth_pct,scaled_speedup,weak_efficiency_pct,traffic_mb
+single_host_loopback,1,1,8,2.651,2.825,0.0,1.000,100.0,1.231
+single_host_loopback,2,1,16,2.848,3.130,10.8,1.805,90.2,2.517
+single_host_loopback,3,1,24,3.031,3.213,13.7,2.638,87.9,3.830
