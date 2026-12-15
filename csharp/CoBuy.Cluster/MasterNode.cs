@@ -383,6 +383,38 @@ public sealed class MasterNode
         return res;
     }
 
+    public static double LoadCanonicalT1(string root)
+    {
+        string sumCsv = Path.Combine(root, "results", "bench_threads_summary.csv");
+        if (File.Exists(sumCsv))
+        {
+            try
+            {
+                var lines = File.ReadAllLines(sumCsv);
+                if (lines.Length >= 2)
+                {
+                    var hdr = lines[0].Split(',');
+                    int idx = Array.IndexOf(hdr, "seq_median_e2e_s");
+                    var row = lines[1].Split(',');
+                    if (idx >= 0 && idx < row.Length && double.TryParse(row[idx], CultureInfo.InvariantCulture, out double v) && v > 0)
+                        return v;
+                }
+            }
+            catch { }
+        }
+        string seqLog = Path.Combine(root, "results", "baseline_full", "run_log.json");
+        if (File.Exists(seqLog))
+        {
+            try
+            {
+                var doc = JsonNode.Parse(File.ReadAllText(seqLog));
+                return doc?["total_s"]?.GetValue<double>() ?? doc?["wall_s"]?.GetValue<double>() ?? 0.0;
+            }
+            catch { }
+        }
+        return 0.0;
+    }
+
     private void PrintMultiRunSummary(List<MasterResult> results)
     {
         if (!_appendPhysicalCsv || results.Count == 0) return;
@@ -393,18 +425,9 @@ public sealed class MasterNode
         Console.WriteLine($"  Median wall_s : {med:F3} s (min={minW:F3} s, max={walls[^1]:F3} s)");
 
         string root = PartitionReader.FindProjectRoot();
-        string seqLog = Path.Combine(root, "results", "baseline_full", "run_log.json");
-        if (File.Exists(seqLog))
-        {
-            try
-            {
-                var doc = JsonNode.Parse(File.ReadAllText(seqLog));
-                double seqT1 = doc?["total_s"]?.GetValue<double>() ?? doc?["wall_s"]?.GetValue<double>() ?? 0.0;
-                if (seqT1 > 0)
-                    Console.WriteLine($"  Speedup vs Sequential T1 ({seqT1:F3} s): {seqT1 / med:F2}x");
-            }
-            catch { }
-        }
+        double seqT1 = LoadCanonicalT1(root);
+        if (seqT1 > 0)
+            Console.WriteLine($"  Speedup vs Canonical Sequential T1 ({seqT1:F3} s): {seqT1 / med:F2}x");
 
         string physCsv = Path.Combine(root, "results", "physical_runs.csv");
         if (File.Exists(physCsv))

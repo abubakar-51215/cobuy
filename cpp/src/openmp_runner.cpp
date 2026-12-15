@@ -203,14 +203,22 @@ static double min_of(const std::vector<double>& v) {
 }
 
 static int run_bench_threads(const fs::path& parts_dir, int repeats, int phys_cores, double support) {
+    const int log_threads = detect_logical_threads();
+#ifdef _WIN32
+    const std::string bind_str = "unsupported (MinGW libgomp)";
+    const std::string pin_str = "Win32_SetThreadAffinityMask_spread";
+#else
     const char* env_bind = std::getenv("OMP_PROC_BIND");
-    const char* env_places = std::getenv("OMP_PLACES");
     const std::string bind_str = env_bind ? env_bind : "unset";
-    const std::string places_str = env_places ? env_places : "unset";
+    const std::string pin_str = "OS_default";
+#endif
 
-    std::cout << "=== Benchmark: Interleaved Thread Scaling (warm-up + " << repeats
+    std::cout << "=== Benchmark: Pinned Interleaved Thread Scaling (warm-up + " << repeats
               << " round-robin repeats: seq, 1T, 2T, 4T, 8T; physical cores = " << phys_cores
-              << "; OMP_PROC_BIND=" << bind_str << ", OMP_PLACES=" << places_str << ") ===\n";
+              << "; pinning=" << pin_str << ", omp_proc_bind=" << bind_str << ") ===\n";
+
+    // Pin main thread (used by sequential baseline) to logical CPU 0 (physical core 0)
+    pin_thread_spread(0, phys_cores, log_threads);
 
     Timer t_l;
     auto paths = list_partition_paths(parts_dir, 0);
@@ -231,6 +239,7 @@ static int run_bench_threads(const fs::path& parts_dir, int repeats, int phys_co
 
     // Interleaved round-robin execution eliminates thermal/ordering drift between configs
     for (int rep = 1; rep <= repeats; ++rep) {
+        pin_thread_spread(0, phys_cores, log_threads);
         auto s = run_sequential_core(parts, support);
         const double scomp = s.singles_s + s.pairs_s + s.decode_s + s.rules_s;
         seq_e2e.push_back(load_once_s + scomp);
@@ -262,7 +271,7 @@ static int run_bench_threads(const fs::path& parts_dir, int repeats, int phys_co
               << "s, pairs=" << median_of(seq_pairs) << "s, load_once=" << load_once_s << "s)\n";
 
     std::ofstream sum("results/bench_threads_summary.csv");
-    sum << "threads,physical_cores,omp_proc_bind,omp_places,load_once_s,median_singles_s,median_compute_s,median_reduce_s,"
+    sum << "threads,physical_cores,omp_proc_bind,thread_pinning,load_once_s,median_singles_s,median_compute_s,median_reduce_s,"
            "min_kernel_s,median_kernel_s,kernel_speedup,efficiency_vs_threads_pct,efficiency_vs_phys_cores_pct,"
            "karp_flatt_e,smt_note,min_e2e_s,median_e2e_s,e2e_speedup,seq_min_e2e_s,seq_median_e2e_s,"
            "min_speedup_vs_seq,speedup_vs_seq,efficiency_vs_seq_phys_pct\n";
@@ -287,7 +296,7 @@ static int run_bench_threads(const fs::path& parts_dir, int repeats, int phys_co
             ? (spd_k > phys_cores ? "SMT_latency_hiding_exceeds_phys_cores" : "SMT_logical_threads")
             : "physical_cores";
 
-        sum << th << "," << phys_cores << "," << bind_str << "," << places_str << ","
+        sum << th << "," << phys_cores << "," << bind_str << "," << pin_str << ","
             << std::fixed << std::setprecision(4) << load_once_s << ","
             << ms << "," << mc << "," << mr << "," << mink << "," << mk << ","
             << std::setprecision(3) << spd_k << "," << std::setprecision(2) << eff_t << "," << eff_p << ","

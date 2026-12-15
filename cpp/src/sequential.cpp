@@ -4,6 +4,7 @@
 // compared against the files this program writes.
 
 #include "sequential_core.hpp"
+#include "sysinfo.hpp"
 
 using namespace cobuy;
 
@@ -30,6 +31,7 @@ int main(int argc, char** argv) {
     }
 
     Timer t_all, t_load;
+    pin_thread_spread(0, detect_physical_cores(), detect_logical_threads());
     auto paths = list_partition_paths(parts_dir, num_parts);
     if (paths.empty()) {
         std::cerr << "ERROR: No .bin partitions found in " << parts_dir << "\n";

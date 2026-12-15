@@ -85,4 +85,26 @@ inline double detect_ram_gb() {
 #endif
 }
 
+inline void pin_current_thread_cpu(int logical_cpu) {
+#ifdef _WIN32
+    if (logical_cpu >= 0 && logical_cpu < 64) {
+        SetThreadAffinityMask(GetCurrentThread(), static_cast<DWORD_PTR>(1ULL) << logical_cpu);
+    }
+#else
+    (void)logical_cpu;
+#endif
+}
+
+// Spreads OpenMP threads across distinct physical cores first (e.g. on 4C/8T:
+// tid 0..3 -> logical CPUs 0,2,4,6; tid 4..7 -> logical CPUs 1,3,5,7).
+// Works on Windows MinGW where libgomp's OMP_PROC_BIND is unsupported.
+inline void pin_thread_spread(int tid, int phys_cores, int logical_threads) {
+    if (logical_threads <= 0 || phys_cores <= 0) return;
+    const int stride = std::max(1, logical_threads / phys_cores);
+    const int core_idx = tid % phys_cores;
+    const int sibling_idx = (tid / phys_cores) % stride;
+    const int target_cpu = (core_idx * stride + sibling_idx) % logical_threads;
+    pin_current_thread_cpu(target_cpu);
+}
+
 } // namespace cobuy

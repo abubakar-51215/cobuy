@@ -108,7 +108,11 @@ COBUY_API int32_t count_pairs_omp(
     const int64_t tri_size = static_cast<int64_t>(m) * (m - 1) / 2;
     std::vector<int64_t> work(static_cast<size_t>(num_threads), 0);
 
+    const int phys_cores = cobuy::detect_physical_cores();
+    const int log_threads = cobuy::detect_logical_threads();
+
     if (num_threads == 1) {
+        cobuy::pin_thread_spread(0, phys_cores, log_threads);
         std::memset(out_tri, 0, static_cast<size_t>(tri_size) * sizeof(int32_t));
         auto t0 = std::chrono::steady_clock::now();
         int64_t local_ops = 0;
@@ -132,7 +136,9 @@ COBUY_API int32_t count_pairs_omp(
     std::vector<std::vector<int32_t>> priv(static_cast<size_t>(num_threads));
     #pragma omp parallel num_threads(num_threads)
     {
-        // Each thread allocates and zeroes its own table (first-touch placement)
+        // Pin each OpenMP thread to a distinct physical core first (Win32 SetThreadAffinityMask)
+        // so first-touch allocation and counting never suffer Windows core migration.
+        cobuy::pin_thread_spread(omp_get_thread_num(), phys_cores, log_threads);
         priv[omp_get_thread_num()].assign(static_cast<size_t>(tri_size), 0);
     }
 

@@ -154,17 +154,7 @@ public static class Program
             return 1;
         }
 
-        double seqT1 = 0.0;
-        string seqLog = Path.Combine(root, "results", "baseline_full", "run_log.json");
-        if (File.Exists(seqLog))
-        {
-            try
-            {
-                var j = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(seqLog));
-                seqT1 = j?["total_s"]?.GetValue<double>() ?? j?["wall_s"]?.GetValue<double>() ?? 0.0;
-            }
-            catch { }
-        }
+        double seqT1 = MasterNode.LoadCanonicalT1(root);
 
         var groups = new Dictionary<string, List<(int Workers, int TotalThr, int Shards, double Wall, double Comp, double CommPct, double Mb, bool Exact)>>(StringComparer.OrdinalIgnoreCase);
         foreach (string line in File.ReadAllLines(inCsv).Skip(1))

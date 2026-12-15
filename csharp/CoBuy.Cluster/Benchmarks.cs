@@ -194,9 +194,9 @@ public static class Benchmarks
         string d4 = Path.Combine(root, "results", "fault_pass2");
         RunScenario("fail_pass2_75pct", d4, p => RunLocalCluster(partsDir, d4, p, 3, threadsPerWorker, failWorker3AfterTasks: 11));
 
-        // 5. Late duplicate result (heartbeats paused 8.0s -> 5.5s timeout detection + reassigned + duplicate ignored)
+        // 5. Late duplicate result (heartbeats paused 12.0s -> 5.5s timeout + reassigned task finishes well before wake -> dup=1 on 5/5 runs)
         string d5 = Path.Combine(root, "results", "fault_dup");
-        RunScenario("late_duplicate_gt5_5s", d5, p => RunLocalCluster(partsDir, d5, p, 3, threadsPerWorker, delayWorker3Task: 2, delayWorker3Sec: 8.0));
+        RunScenario("late_duplicate_gt5_5s", d5, p => RunLocalCluster(partsDir, d5, p, 3, threadsPerWorker, delayWorker3Task: 2, delayWorker3Sec: 12.0));
 
         // 6. Master crash after 12 tasks + restart with --resume + automatic worker reconnect
         string d6 = Path.Combine(root, "results", "fault_resume");
