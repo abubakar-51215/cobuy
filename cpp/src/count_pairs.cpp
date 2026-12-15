@@ -1,12 +1,15 @@
-// CoBuy Shared-Memory C++17 OpenMP Counting Kernel (count_pairs.dll / libcount_pairs.so)
-// Exported C ABI called by both C++ openmp_runner.exe and C# CoBuy.Cluster via P/Invoke.
+// CoBuy shared-memory OpenMP kernel, built as count_pairs.dll (Windows) or
+// libcount_pairs.so (Linux). Exposes a plain C ABI that is linked by
+// openmp_runner.exe and called from the C# cluster through P/Invoke.
+//
+// Every per-basket operation goes through the same helpers used by the
+// sequential baseline (gather_frequent / add_basket_pairs / OpenHashCounter),
+// so 1-thread OpenMP and the baseline do identical work.
 
-#include <algorithm>
-#include <chrono>
-#include <cstdint>
-#include <cstring>
+#include "cobuy_common.hpp"
+#include "sysinfo.hpp"
+
 #include <omp.h>
-#include <vector>
 
 #ifdef _WIN32
 #define COBUY_API extern "C" __declspec(dllexport)
@@ -14,24 +17,72 @@
 #define COBUY_API extern "C"
 #endif
 
-static inline int32_t binary_search_id(const int32_t* arr, int32_t n, int32_t target) {
-    int32_t lo = 0, hi = n - 1;
-    while (lo <= hi) {
-        int32_t mid = lo + ((hi - lo) >> 1);
-        int32_t v = arr[mid];
-        if (v == target) return mid;
-        if (v < target) lo = mid + 1;
-        else hi = mid - 1;
+using cobuy::OpenHashCounter;
+using cobuy::add_basket_pairs;
+using cobuy::bsearch_freq;
+using cobuy::gather_frequent;
+
+// ---------------------------------------------------------------------------
+// 0. Hardware info (so C# does not have to guess physical cores)
+// ---------------------------------------------------------------------------
+COBUY_API int32_t cobuy_physical_cores() { return cobuy::detect_physical_cores(); }
+COBUY_API int32_t cobuy_logical_threads() { return cobuy::detect_logical_threads(); }
+COBUY_API double cobuy_ram_gb() { return cobuy::detect_ram_gb(); }
+
+// ---------------------------------------------------------------------------
+// 1. Parallel single-item counting: one private open-addressing table per
+//    thread (no sharing, no locks), merged into one table at the end.
+//    Writes up to out_cap (id, count) pairs; returns the number of unique ids
+//    or -1 if out_cap is too small.
+// ---------------------------------------------------------------------------
+COBUY_API int32_t count_singles_omp(
+    const int32_t* items,
+    int64_t n_items,
+    int32_t num_threads,
+    int32_t* out_ids,
+    int32_t* out_counts,
+    int32_t out_cap,
+    double* out_sec
+) {
+    if (num_threads < 1) num_threads = 1;
+    auto t0 = std::chrono::steady_clock::now();
+
+    std::vector<OpenHashCounter> local(static_cast<size_t>(num_threads), OpenHashCounter(1));
+
+    #pragma omp parallel num_threads(num_threads)
+    {
+        const int tid = omp_get_thread_num();
+        OpenHashCounter& tab = local[tid];
+        tab.reset(19); // first touch by the owning thread
+        #pragma omp for schedule(static)
+        for (int64_t i = 0; i < n_items; ++i) tab.add(items[i]);
     }
-    return -1;
+
+    OpenHashCounter merged(19);
+    for (int t = 0; t < num_threads; ++t) {
+        const auto& tab = local[t];
+        for (size_t i = 0; i < tab.keys.size(); ++i) {
+            if (tab.keys[i] >= 0) merged.add(tab.keys[i], tab.counts[i]);
+        }
+    }
+
+    int32_t n = 0;
+    for (size_t i = 0; i < merged.keys.size(); ++i) {
+        if (merged.keys[i] < 0) continue;
+        if (n >= out_cap) return -1;
+        out_ids[n] = merged.keys[i];
+        out_counts[n] = merged.counts[i];
+        ++n;
+    }
+    auto t1 = std::chrono::steady_clock::now();
+    if (out_sec) *out_sec = std::chrono::duration<double>(t1 - t0).count();
+    return n;
 }
 
-static inline int64_t tri_index(int32_t i, int32_t j, int64_t m) {
-    return static_cast<int64_t>(i) * (2 * m - i - 1) / 2 + (j - i - 1);
-}
-
-// 1. Thread-safe OpenMP pair counting with private per-thread upper-triangular tables + reduction.
-//    schedule_type: 0 = static, 1 = dynamic, 2 = guided
+// ---------------------------------------------------------------------------
+// 2. Thread-safe pair counting: private upper-triangular table per thread,
+//    then a parallel reduction. schedule_type: 0 static, 1 dynamic, 2 guided.
+// ---------------------------------------------------------------------------
 COBUY_API int32_t count_pairs_omp(
     const int32_t* items,
     const int64_t* offsets,
@@ -55,67 +106,72 @@ COBUY_API int32_t count_pairs_omp(
     if (chunk_size < 1) chunk_size = 64;
 
     const int64_t tri_size = static_cast<int64_t>(m) * (m - 1) / 2;
-    std::vector<std::vector<int32_t>> priv(num_threads, std::vector<int32_t>(static_cast<size_t>(tri_size), 0));
-    std::vector<int64_t> work(num_threads, 0);
+    std::vector<std::vector<int32_t>> priv(static_cast<size_t>(num_threads));
+    std::vector<int64_t> work(static_cast<size_t>(num_threads), 0);
+
+    #pragma omp parallel num_threads(num_threads)
+    {
+        // Each thread allocates and zeroes its own table (first-touch placement)
+        priv[omp_get_thread_num()].assign(static_cast<size_t>(tri_size), 0);
+    }
 
     auto t0 = std::chrono::steady_clock::now();
 
     #pragma omp parallel num_threads(num_threads)
     {
-        int tid = omp_get_thread_num();
+        const int tid = omp_get_thread_num();
         int32_t* local_tri = priv[tid].data();
         int64_t local_ops = 0;
-        std::vector<int32_t> f_idx;
-        f_idx.reserve(64);
-
-        auto process_basket = [&](int64_t b) {
-            int64_t s = offsets[b];
-            int64_t e = offsets[b + 1];
-            if (e - s < 2) return;
-            f_idx.clear();
-            for (int64_t pos = s; pos < e; ++pos) {
-                int32_t idx = binary_search_id(freq_ids, m, items[pos]);
-                if (idx >= 0) f_idx.push_back(idx);
-            }
-            int k = static_cast<int>(f_idx.size());
-            if (k < 2) return;
-            std::sort(f_idx.begin(), f_idx.end());
-            local_ops += static_cast<int64_t>(k) * (k - 1) / 2;
-            for (int a = 0; a < k - 1; ++a) {
-                int64_t base = static_cast<int64_t>(f_idx[a]) * (2 * m - f_idx[a] - 1) / 2 - (f_idx[a] + 1);
-                for (int c = a + 1; c < k; ++c) {
-                    local_tri[base + f_idx[c]] += 1;
-                }
-            }
-        };
+        std::vector<int32_t> buf(64);
 
         if (schedule_type == 0) {
             #pragma omp for schedule(static)
-            for (int64_t b = 0; b < num_baskets; ++b) process_basket(b);
+            for (int64_t b = 0; b < num_baskets; ++b) {
+                const int64_t s = offsets[b], e = offsets[b + 1];
+                if (e - s < 2) continue;
+                const int k = gather_frequent(items, s, e, freq_ids, m, buf);
+                if (k < 2) continue;
+                local_ops += static_cast<int64_t>(k) * (k - 1) / 2;
+                add_basket_pairs(buf.data(), k, m, local_tri);
+            }
         } else if (schedule_type == 1) {
             #pragma omp for schedule(dynamic, chunk_size)
-            for (int64_t b = 0; b < num_baskets; ++b) process_basket(b);
+            for (int64_t b = 0; b < num_baskets; ++b) {
+                const int64_t s = offsets[b], e = offsets[b + 1];
+                if (e - s < 2) continue;
+                const int k = gather_frequent(items, s, e, freq_ids, m, buf);
+                if (k < 2) continue;
+                local_ops += static_cast<int64_t>(k) * (k - 1) / 2;
+                add_basket_pairs(buf.data(), k, m, local_tri);
+            }
         } else {
             #pragma omp for schedule(guided, chunk_size)
-            for (int64_t b = 0; b < num_baskets; ++b) process_basket(b);
+            for (int64_t b = 0; b < num_baskets; ++b) {
+                const int64_t s = offsets[b], e = offsets[b + 1];
+                if (e - s < 2) continue;
+                const int k = gather_frequent(items, s, e, freq_ids, m, buf);
+                if (k < 2) continue;
+                local_ops += static_cast<int64_t>(k) * (k - 1) / 2;
+                add_basket_pairs(buf.data(), k, m, local_tri);
+            }
         }
-
         work[tid] = local_ops;
     }
 
     auto t1 = std::chrono::steady_clock::now();
 
-    #pragma omp parallel for num_threads(num_threads) schedule(static)
-    for (int64_t idx = 0; idx < tri_size; ++idx) {
-        int32_t sum = 0;
-        for (int t = 0; t < num_threads; ++t) {
-            sum += priv[t][idx];
+    if (num_threads == 1) {
+        std::memcpy(out_tri, priv[0].data(), static_cast<size_t>(tri_size) * sizeof(int32_t));
+    } else {
+        #pragma omp parallel for num_threads(num_threads) schedule(static)
+        for (int64_t idx = 0; idx < tri_size; ++idx) {
+            int32_t sum = 0;
+            for (int t = 0; t < num_threads; ++t) sum += priv[t][idx];
+            out_tri[idx] = sum;
         }
-        out_tri[idx] = sum;
     }
 
     auto t2 = std::chrono::steady_clock::now();
-
     if (out_thread_work) {
         for (int t = 0; t < num_threads; ++t) out_thread_work[t] = work[t];
     }
@@ -124,14 +180,16 @@ COBUY_API int32_t count_pairs_omp(
     return 0;
 }
 
-// 2. SON Pass 2: exact count of a given global candidate pair list using OpenMP private counters.
+// ---------------------------------------------------------------------------
+// 3. SON Pass 2: exact counts of a global candidate-pair list.
+// ---------------------------------------------------------------------------
 COBUY_API int32_t count_candidates_omp(
     const int32_t* items,
     const int64_t* offsets,
     int64_t num_baskets,
     const int32_t* cand_items,
     int32_t m_cand,
-    const int32_t* cand_pair_flat, // length = 2 * num_cand_pairs (indices in cand_items)
+    const int32_t* cand_pair_flat, // 2 * num_cand_pairs indices into cand_items
     int32_t num_cand_pairs,
     int32_t num_threads,
     int32_t* out_counts,
@@ -143,43 +201,42 @@ COBUY_API int32_t count_candidates_omp(
     }
     if (num_threads < 1) num_threads = 1;
 
-    // Build compact CSR adjacency lookup from item_idx_a -> list of (item_idx_b, cand_pair_pos)
-    std::vector<int32_t> deg(m_cand + 1, 0);
+    // CSR adjacency: item index a -> (item index b, candidate position)
+    std::vector<int32_t> deg(static_cast<size_t>(m_cand) + 1, 0);
     for (int32_t p = 0; p < num_cand_pairs; ++p) {
-        int32_t ia = cand_pair_flat[2 * p];
+        const int32_t ia = cand_pair_flat[2 * p];
         if (ia >= 0 && ia < m_cand) deg[ia + 1]++;
     }
     for (int32_t i = 0; i < m_cand; ++i) deg[i + 1] += deg[i];
-    std::vector<int32_t> adj_b(num_cand_pairs, 0);
-    std::vector<int32_t> adj_pid(num_cand_pairs, 0);
+    std::vector<int32_t> adj_b(static_cast<size_t>(num_cand_pairs), 0);
+    std::vector<int32_t> adj_pid(static_cast<size_t>(num_cand_pairs), 0);
     std::vector<int32_t> cursor = deg;
     for (int32_t p = 0; p < num_cand_pairs; ++p) {
-        int32_t ia = cand_pair_flat[2 * p];
-        int32_t ib = cand_pair_flat[2 * p + 1];
-        int32_t pos = cursor[ia]++;
-        adj_b[pos] = ib;
+        const int32_t ia = cand_pair_flat[2 * p];
+        const int32_t pos = cursor[ia]++;
+        adj_b[pos] = cand_pair_flat[2 * p + 1];
         adj_pid[pos] = p;
     }
 
-    std::vector<std::vector<int32_t>> priv(num_threads, std::vector<int32_t>(num_cand_pairs, 0));
+    std::vector<std::vector<int32_t>> priv(static_cast<size_t>(num_threads));
     auto t0 = std::chrono::steady_clock::now();
 
     #pragma omp parallel num_threads(num_threads)
     {
-        int tid = omp_get_thread_num();
+        const int tid = omp_get_thread_num();
+        priv[tid].assign(static_cast<size_t>(num_cand_pairs), 0);
         int32_t* lc = priv[tid].data();
         std::vector<int32_t> present;
         present.reserve(64);
-        std::vector<uint8_t> mark(m_cand, 0);
+        std::vector<uint8_t> mark(static_cast<size_t>(m_cand), 0);
 
         #pragma omp for schedule(dynamic, 1024)
         for (int64_t b = 0; b < num_baskets; ++b) {
-            int64_t s = offsets[b];
-            int64_t e = offsets[b + 1];
+            const int64_t s = offsets[b], e = offsets[b + 1];
             if (e - s < 2) continue;
             present.clear();
             for (int64_t pos = s; pos < e; ++pos) {
-                int32_t idx = binary_search_id(cand_items, m_cand, items[pos]);
+                const int32_t idx = bsearch_freq(cand_items, m_cand, items[pos]);
                 if (idx >= 0 && !mark[idx]) {
                     mark[idx] = 1;
                     present.push_back(idx);
@@ -187,8 +244,7 @@ COBUY_API int32_t count_candidates_omp(
             }
             if (present.size() >= 2) {
                 for (int32_t ia : present) {
-                    int32_t rs = deg[ia], re = deg[ia + 1];
-                    for (int32_t k = rs; k < re; ++k) {
+                    for (int32_t k = deg[ia]; k < deg[ia + 1]; ++k) {
                         if (mark[adj_b[k]]) lc[adj_pid[k]] += 1;
                     }
                 }
@@ -208,7 +264,10 @@ COBUY_API int32_t count_candidates_omp(
     return 0;
 }
 
-// 3. Deliberate race condition demo: unprotected shared triangular table (produces lost updates).
+// ---------------------------------------------------------------------------
+// 4. Deliberate race-condition demo: all threads increment ONE shared table
+//    with no protection. Produces lost updates; used only to show the bug.
+// ---------------------------------------------------------------------------
 COBUY_API int32_t count_pairs_racy_omp(
     const int32_t* items,
     const int64_t* offsets,
@@ -226,26 +285,18 @@ COBUY_API int32_t count_pairs_racy_omp(
 
     #pragma omp parallel num_threads(num_threads)
     {
-        std::vector<int32_t> f_idx;
-        f_idx.reserve(64);
+        std::vector<int32_t> buf(64);
         #pragma omp for schedule(dynamic, 1024)
         for (int64_t b = 0; b < num_baskets; ++b) {
-            int64_t s = offsets[b];
-            int64_t e = offsets[b + 1];
+            const int64_t s = offsets[b], e = offsets[b + 1];
             if (e - s < 2) continue;
-            f_idx.clear();
-            for (int64_t pos = s; pos < e; ++pos) {
-                int32_t idx = binary_search_id(freq_ids, m, items[pos]);
-                if (idx >= 0) f_idx.push_back(idx);
-            }
-            int k = static_cast<int>(f_idx.size());
+            const int k = gather_frequent(items, s, e, freq_ids, m, buf);
             if (k < 2) continue;
-            std::sort(f_idx.begin(), f_idx.end());
             for (int a = 0; a < k - 1; ++a) {
-                int64_t base = static_cast<int64_t>(f_idx[a]) * (2 * m - f_idx[a] - 1) / 2 - (f_idx[a] + 1);
+                const int64_t ia = buf[a];
+                const int64_t base = ia * (2LL * m - ia - 1) / 2 - (ia + 1);
                 for (int c = a + 1; c < k; ++c) {
-                    // Intentional race: concurrent read-modify-write without lock/private table
-                    out_tri[base + f_idx[c]] += 1;
+                    out_tri[base + buf[c]] += 1; // unprotected read-modify-write
                 }
             }
         }
@@ -256,12 +307,59 @@ COBUY_API int32_t count_pairs_racy_omp(
     return 0;
 }
 
-// 4. False-sharing benchmark: unpadded adjacent stats[tid] vs alignas(64) padded slots.
-//    Both produce the exact same total pair count; only cache-line ping-pong differs.
-struct alignas(64) PaddedCounter {
-    volatile int64_t value;
+// ---------------------------------------------------------------------------
+// 5a. False-sharing micro-benchmark (the clean experiment).
+//     Every thread does `counter[tid]++` in a tight loop. In the unpadded
+//     version all counters sit in ONE 64-byte cache line, so each increment
+//     invalidates the line in the other cores. The padded version gives each
+//     counter its own line. Both return exactly threads * iters.
+// ---------------------------------------------------------------------------
+struct alignas(64) PaddedSlot {
+    volatile int64_t v;
+    char pad[64 - sizeof(int64_t)];
 };
 
+COBUY_API int64_t bench_false_sharing_micro(
+    int32_t num_threads,
+    int64_t iters_per_thread,
+    int32_t use_padding,
+    double* out_sec
+) {
+    if (num_threads < 1) num_threads = 1;
+    if (num_threads > 64) num_threads = 64;
+    int64_t total = 0;
+    auto t0 = std::chrono::steady_clock::now();
+
+    if (!use_padding) {
+        alignas(64) static volatile int64_t packed[64];
+        for (int t = 0; t < 64; ++t) packed[t] = 0;
+        #pragma omp parallel num_threads(num_threads)
+        {
+            const int tid = omp_get_thread_num();
+            for (int64_t i = 0; i < iters_per_thread; ++i) packed[tid] = packed[tid] + 1;
+        }
+        for (int t = 0; t < num_threads; ++t) total += packed[t];
+    } else {
+        static PaddedSlot padded[64];
+        for (int t = 0; t < 64; ++t) padded[t].v = 0;
+        #pragma omp parallel num_threads(num_threads)
+        {
+            const int tid = omp_get_thread_num();
+            for (int64_t i = 0; i < iters_per_thread; ++i) padded[tid].v = padded[tid].v + 1;
+        }
+        for (int t = 0; t < num_threads; ++t) total += padded[t].v;
+    }
+
+    auto t1 = std::chrono::steady_clock::now();
+    if (out_sec) *out_sec = std::chrono::duration<double>(t1 - t0).count();
+    return total;
+}
+
+// ---------------------------------------------------------------------------
+// 5b. False sharing inside the real workload (per-thread work counters
+//     updated once per basket). Kept to show that in CoBuy the effect is
+//     small because the counters are touched rarely compared to the table.
+// ---------------------------------------------------------------------------
 COBUY_API int64_t bench_false_sharing_omp(
     const int32_t* items,
     const int64_t* offsets,
@@ -274,61 +372,60 @@ COBUY_API int64_t bench_false_sharing_omp(
     double* out_sec
 ) {
     if (num_threads < 1) num_threads = 1;
+    if (num_threads > 64) num_threads = 64;
     if (iters < 1) iters = 1;
 
-    // Precompute per-basket pair work outside the timed loop so cache-line contention is isolated cleanly
     std::vector<int32_t> basket_pairs(static_cast<size_t>(num_baskets), 0);
     #pragma omp parallel for num_threads(num_threads) schedule(static)
     for (int64_t b = 0; b < num_baskets; ++b) {
-        int64_t s = offsets[b], e = offsets[b + 1];
         int k = 0;
-        for (int64_t pos = s; pos < e; ++pos) {
-            if (binary_search_id(freq_ids, m, items[pos]) >= 0) ++k;
+        for (int64_t pos = offsets[b]; pos < offsets[b + 1]; ++pos) {
+            if (bsearch_freq(freq_ids, m, items[pos]) >= 0) ++k;
         }
         basket_pairs[b] = (k >= 2) ? (k * (k - 1) / 2) : 0;
     }
 
     int64_t grand_total = 0;
     auto t0 = std::chrono::steady_clock::now();
-
     if (!use_padding) {
-        volatile int64_t unpadded[64] = {0};
+        alignas(64) static volatile int64_t unpadded[64];
         for (int it = 0; it < iters; ++it) {
-            for (int t = 0; t < num_threads; ++t) unpadded[t] = 0;
+            for (int t = 0; t < 64; ++t) unpadded[t] = 0;
             #pragma omp parallel num_threads(num_threads)
             {
-                int tid = omp_get_thread_num();
+                const int tid = omp_get_thread_num();
                 #pragma omp for schedule(static)
                 for (int64_t b = 0; b < num_baskets; ++b) {
-                    int32_t p = basket_pairs[b];
-                    if (p > 0) unpadded[tid] += p;
+                    const int32_t p = basket_pairs[b];
+                    if (p > 0) unpadded[tid] = unpadded[tid] + p;
                 }
             }
         }
         for (int t = 0; t < num_threads; ++t) grand_total += unpadded[t];
     } else {
-        PaddedCounter padded[64];
+        static PaddedSlot padded[64];
         for (int it = 0; it < iters; ++it) {
-            for (int t = 0; t < num_threads; ++t) padded[t].value = 0;
+            for (int t = 0; t < 64; ++t) padded[t].v = 0;
             #pragma omp parallel num_threads(num_threads)
             {
-                int tid = omp_get_thread_num();
+                const int tid = omp_get_thread_num();
                 #pragma omp for schedule(static)
                 for (int64_t b = 0; b < num_baskets; ++b) {
-                    int32_t p = basket_pairs[b];
-                    if (p > 0) padded[tid].value += p;
+                    const int32_t p = basket_pairs[b];
+                    if (p > 0) padded[tid].v = padded[tid].v + p;
                 }
             }
         }
-        for (int t = 0; t < num_threads; ++t) grand_total += padded[t].value;
+        for (int t = 0; t < num_threads; ++t) grand_total += padded[t].v;
     }
-
     auto t1 = std::chrono::steady_clock::now();
     if (out_sec) *out_sec = std::chrono::duration<double>(t1 - t0).count();
     return grand_total;
 }
 
-// 5. PCY Pass-1 hash-bucket filter + exact pair counting comparison.
+// ---------------------------------------------------------------------------
+// 6. PCY Pass-1 hash-bucket filter + exact counting of surviving pairs.
+// ---------------------------------------------------------------------------
 COBUY_API int32_t count_pairs_pcy_omp(
     const int32_t* items,
     const int64_t* offsets,
@@ -339,44 +436,36 @@ COBUY_API int32_t count_pairs_pcy_omp(
     int32_t num_buckets,
     int32_t num_threads,
     int32_t* out_tri,
-    int64_t* out_stats, // [0]=total_pair_checks, [1]=pruned_by_pcy, [2]=frequent_buckets
+    int64_t* out_stats, // [0] pair checks, [1] pruned by PCY, [2] frequent buckets
     double* out_bucket_sec,
     double* out_count_sec
 ) {
     if (m < 2 || num_baskets <= 0 || num_buckets < 1024) return 0;
     if (num_threads < 1) num_threads = 1;
 
-    // Pass A: Hash every frequent-item pair into bucket counts
     auto t0 = std::chrono::steady_clock::now();
-    std::vector<std::vector<int32_t>> b_priv(num_threads, std::vector<int32_t>(num_buckets, 0));
+    std::vector<std::vector<int32_t>> b_priv(static_cast<size_t>(num_threads));
     #pragma omp parallel num_threads(num_threads)
     {
-        int tid = omp_get_thread_num();
+        const int tid = omp_get_thread_num();
+        b_priv[tid].assign(static_cast<size_t>(num_buckets), 0);
         int32_t* lb = b_priv[tid].data();
-        std::vector<int32_t> f_idx;
-        f_idx.reserve(64);
+        std::vector<int32_t> buf(64);
         #pragma omp for schedule(dynamic, 1024)
         for (int64_t b = 0; b < num_baskets; ++b) {
-            int64_t s = offsets[b], e = offsets[b + 1];
+            const int64_t s = offsets[b], e = offsets[b + 1];
             if (e - s < 2) continue;
-            f_idx.clear();
-            for (int64_t pos = s; pos < e; ++pos) {
-                int32_t idx = binary_search_id(freq_ids, m, items[pos]);
-                if (idx >= 0) f_idx.push_back(idx);
-            }
-            int k = static_cast<int>(f_idx.size());
-            if (k < 2) continue;
-            std::sort(f_idx.begin(), f_idx.end());
+            const int k = gather_frequent(items, s, e, freq_ids, m, buf);
             for (int a = 0; a < k - 1; ++a) {
-                uint64_t h0 = static_cast<uint64_t>(f_idx[a]) * 1000003ULL;
+                const uint64_t h0 = static_cast<uint64_t>(buf[a]) * 1000003ULL;
                 for (int c = a + 1; c < k; ++c) {
-                    lb[(h0 + static_cast<uint64_t>(f_idx[c])) % static_cast<uint64_t>(num_buckets)] += 1;
+                    lb[(h0 + static_cast<uint64_t>(buf[c])) % static_cast<uint64_t>(num_buckets)] += 1;
                 }
             }
         }
     }
 
-    std::vector<uint8_t> bitset(num_buckets, 0);
+    std::vector<uint8_t> bitset(static_cast<size_t>(num_buckets), 0);
     int64_t freq_buckets = 0;
     #pragma omp parallel for num_threads(num_threads) reduction(+:freq_buckets)
     for (int32_t bk = 0; bk < num_buckets; ++bk) {
@@ -389,40 +478,30 @@ COBUY_API int32_t count_pairs_pcy_omp(
     }
     auto t1 = std::chrono::steady_clock::now();
 
-    // Pass B: Count only pairs whose bucket is frequent
     const int64_t tri_size = static_cast<int64_t>(m) * (m - 1) / 2;
-    std::vector<std::vector<int32_t>> priv(num_threads, std::vector<int32_t>(static_cast<size_t>(tri_size), 0));
+    std::vector<std::vector<int32_t>> priv(static_cast<size_t>(num_threads));
     int64_t total_checks = 0, pruned = 0;
 
     #pragma omp parallel num_threads(num_threads) reduction(+:total_checks, pruned)
     {
-        int tid = omp_get_thread_num();
+        const int tid = omp_get_thread_num();
+        priv[tid].assign(static_cast<size_t>(tri_size), 0);
         int32_t* local_tri = priv[tid].data();
-        std::vector<int32_t> f_idx;
-        f_idx.reserve(64);
+        std::vector<int32_t> buf(64);
         #pragma omp for schedule(dynamic, 1024)
         for (int64_t b = 0; b < num_baskets; ++b) {
-            int64_t s = offsets[b], e = offsets[b + 1];
+            const int64_t s = offsets[b], e = offsets[b + 1];
             if (e - s < 2) continue;
-            f_idx.clear();
-            for (int64_t pos = s; pos < e; ++pos) {
-                int32_t idx = binary_search_id(freq_ids, m, items[pos]);
-                if (idx >= 0) f_idx.push_back(idx);
-            }
-            int k = static_cast<int>(f_idx.size());
-            if (k < 2) continue;
-            std::sort(f_idx.begin(), f_idx.end());
+            const int k = gather_frequent(items, s, e, freq_ids, m, buf);
             for (int a = 0; a < k - 1; ++a) {
-                uint64_t h0 = static_cast<uint64_t>(f_idx[a]) * 1000003ULL;
-                int64_t base = static_cast<int64_t>(f_idx[a]) * (2 * m - f_idx[a] - 1) / 2 - (f_idx[a] + 1);
+                const uint64_t h0 = static_cast<uint64_t>(buf[a]) * 1000003ULL;
+                const int64_t ia = buf[a];
+                const int64_t base = ia * (2LL * m - ia - 1) / 2 - (ia + 1);
                 for (int c = a + 1; c < k; ++c) {
                     total_checks += 1;
-                    uint64_t bk = (h0 + static_cast<uint64_t>(f_idx[c])) % static_cast<uint64_t>(num_buckets);
-                    if (bitset[bk]) {
-                        local_tri[base + f_idx[c]] += 1;
-                    } else {
-                        pruned += 1;
-                    }
+                    const uint64_t bk = (h0 + static_cast<uint64_t>(buf[c])) % static_cast<uint64_t>(num_buckets);
+                    if (bitset[bk]) local_tri[base + buf[c]] += 1;
+                    else pruned += 1;
                 }
             }
         }

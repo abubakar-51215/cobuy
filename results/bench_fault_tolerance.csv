@@ -1,6 +1,7 @@
-scenario,wall_s,overhead_vs_healthy_pct,failures_detected,detection_time_s,duplicates_ignored,resumed_done_tasks,traffic_mb,comm_share_pct,exact_match
-healthy_3workers,5.681,0.0,0,0.000,0,0,3.829,270.96,True
-fail_pass1_25pct,6.570,15.6,1,1.609,0,0,3.674,262.83,True
-fail_pass2_75pct,7.969,40.3,1,7.201,0,0,3.829,269.41,True
-late_duplicate_gt6s,9.397,65.4,1,6.582,1,0,3.936,430.86,True
-master_checkpoint_resume,5.564,-2.1,0,0.000,0,14,3.830,244.68,True
+scenario,wall_s,overhead_vs_healthy_pct,failures_detected,detected_at_s,detection_latency_s,duplicates_ignored,resumed_done_tasks,traffic_mb,comm_share_pct,exact_match
+healthy_3workers,3.557,0.0,0,0.000,0.000,0,0,3.830,7.88,True
+fail_pass1_25pct,4.098,15.2,1,1.395,0.309,0,0,3.674,3.57,True
+fail_mid_50pct,3.554,-0.1,1,2.329,0.000,0,0,3.830,3.30,True
+fail_pass2_75pct,3.430,-3.6,1,2.521,0.000,0,0,3.830,6.01,True
+late_duplicate_gt6s,9.245,159.9,1,7.479,6.236,1,0,3.972,2.08,True
+master_checkpoint_resume,4.558,28.1,0,0.000,0.000,0,13,3.832,8.94,True

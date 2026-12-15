@@ -1,5 +1,5 @@
-threads,unpadded_median_s,padded_64B_median_s,speedup_from_fix,exact_pair_count,output_identical
-1,0.1695,0.1398,1.21,6051468,True
-2,0.1033,0.1017,1.02,6051468,True
-4,0.0708,0.0605,1.17,6051468,True
-8,0.0454,0.0393,1.16,6051468,True
+threads,unpadded_median_s,padded_64B_median_s,speedup_from_fix,exact_pair_count,output_identical,iters_per_thread
+1,0.0360,0.0356,1.01,20000000,True,20000000
+2,0.0390,0.0380,1.03,40000000,True,20000000
+4,0.0568,0.0396,1.43,80000000,True,20000000
+8,0.1146,0.0581,1.97,160000000,True,20000000

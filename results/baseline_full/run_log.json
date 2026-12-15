@@ -1,6 +1,7 @@
 {
   "engine": "cpp17_sequential",
   "num_partitions": 24,
+  "support_ratio": 0.000100,
   "total_baskets": 9242653,
   "total_items": 27783702,
   "min_support_count": 925,
@@ -10,11 +11,13 @@
   "rules_count": 6712,
   "pair_checks": 36413234,
   "pruning_pct": 99.9256,
-  "load_s": 0.0962,
-  "singles_s": 0.7387,
-  "pairs_s": 1.4377,
+  "load_s": 0.1057,
+  "singles_s": 0.1193,
+  "pairs_s": 1.4635,
+  "decode_s": 0.0055,
   "rules_s": 0.0005,
-  "write_s": 0.0202,
-  "total_s": 2.2933,
+  "compute_s": 1.5889,
+  "write_s": 0.0276,
+  "total_s": 1.7250,
   "thread_work": [36413234]
 }

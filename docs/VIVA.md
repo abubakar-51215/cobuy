@@ -137,14 +137,17 @@ Each member must be able to explain the full C++17 + C# .NET architecture and de
 11. **How does the Pass 1 -> Pass 2 barrier work?**  
     When all Pass 1 tasks are `RUNNING` (none `PENDING`), idle workers receive `WAIT` (120 ms). Once the 24th Pass 1 result arrives, Master unions all local frequent items and pairs into `_candSingles` and `_candPairs`, advances `CurrentPass = 2`, and sends `CANDIDATES` once to each worker before assigning Pass 2 tasks.
 
-12. **How do you prevent concurrent checkpoint corruption when multiple worker threads finish at the same time?**  
-    `MasterNode` guards aggregation with `_aggLock` and checkpoint file writes with a dedicated `_ckptLock`, preventing concurrent `.tmp` file collisions on Windows.
+12. **How do you prevent race conditions at the Pass 1 -> Pass 2 barrier and during concurrent checkpoints?**  
+    `MasterNode.HandleClient` holds `_aggLock` across the entire `MarkTaskDone` + Pass 1/Pass 2 aggregation + `IsPassComplete(1)` barrier transition + checkpoint save (strict lock ordering `_aggLock -> _tm._lock -> _ckptLock`). This guarantees Pass 2 can never start before every Pass 1 worker's candidate pairs are merged and prevents concurrent `.tmp` file collisions.
 
-13. **What did your TCP network probe (`CoBuy.Cluster net-probe`) measure?**  
-    On loopback, one-way latency alpha = 0.0421 ms and bulk bandwidth beta = 260.96 MB/s. With ~4 MB total traffic, network transfer takes a small fraction of total runtime even over a 100 Mbps Wi-Fi hotspot (~0.3-0.5 s).
+13. **What did your TCP network probe (`CoBuy.Cluster net-probe`) measure, and how do you measure communication share accurately?**  
+    On loopback, one-way latency alpha = 0.0639 ms and bulk bandwidth beta = 155.87 MB/s (and `run_net_probe_wifi.bat` measures real Wi-Fi hotspot alpha/beta across two laptops). `Protocol.RecvJson` starts its stopwatch *after* receiving the 4-byte length header so idle waiting for worker computation or barrier polling is never miscounted as communication, yielding an accurate 3.6%–5.5% communication share (< 15% Target T8).
 
-14. **Why is Master a single point of failure, and how could it be improved in production?**  
-    Our Master runs on Abubakar's laptop; if it crashes, `--resume` recovers from the atomic JSON checkpoint with zero data loss, though it requires restarting the Master process. In production, Raft/ZooKeeper leader election with replicated checkpoints would provide automatic Master failover.
+14. **Why does 8-thread OpenMP achieve 5.61x kernel speedup on a 4-physical-core CPU?**  
+    Random increments into a 41 MB triangular pair table are **memory-latency bound** (frequent L3 cache misses). Hyper-Threading (2 hardware threads per physical core) hides those memory-stall cycles by overlapping instructions from the second logical thread, boosting kernel speedup from 3.52x (4T) to 5.61x (8T) and end-to-end speedup vs. sequential from 2.43x to 3.14x (78.4% efficiency vs. 4 physical cores).
 
-15. **How do you verify live fault recovery during the 5-7 minute demo?**  
-    Start the 3-node cluster, kill `W3_Umer` mid-run (via Ctrl+C or the Web UI `Kill Worker 3` button), point to the Master log showing `WORKER DISCONNECTED` + task reassignment + dashed reassigned tiles in the 24-partition grid, and show the final `[VERIFY] PASS: EXACT MATCH (max float diff = 0.00E+000)` output.
+15. **How does worker auto-reconnect work when the Master restarts with `--resume`, and how is detection latency measured?**  
+    `WorkerNode.Run` wraps its TCP loop in a 60-second auto-reconnect loop: if the Master crashes and restarts with `--resume`, workers automatically reconnect, re-register, re-fetch `CANDIDATES` if in Pass 2, and finish the remaining tasks with zero manual restarts. Failure detection latency is measured as `detected_at - crash_at` (`0.00–0.31 s` on TCP disconnect; `6.24 s` on silent heartbeat pause, validating Target T6).
+
+16. **Why does the 3-worker distributed cluster (2.99 s) not achieve a 5x speedup over the 2.33 s C++ sequential baseline (Targets T3/T9)?**  
+    Switching from Python (`75.9 s` baseline) to compiled C++17 (`2.33 s` baseline) shrank the single-node computation by 32.5x. At 2.33 s total work, fixed distributed overheads (TCP handshakes, 48 SON tasks, JSON serialization, Pass-1 barrier, and two-pass redundancy) dominate Amdahl's serial fraction, making 5x (`0.47 s`) impossible for this dataset size. However, relative to 1 distributed worker (`7.97 s`), 3 workers achieve **2.67x strong scaling (89.0% efficiency, KF = 0.062)** and **100.8% weak scaling**, confirming the distributed architecture scales cleanly for larger multi-month datasets.

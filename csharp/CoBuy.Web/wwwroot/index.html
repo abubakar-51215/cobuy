@@ -1238,22 +1238,26 @@
 
       const ip = OVERVIEW.local_ip || "192.168.137.1";
       document.getElementById("local-ip-hdr").textContent = ip;
-      document.getElementById("cmd-ahmad").textContent = `.\\csharp\\dist\\cluster\\CoBuy.Cluster.exe worker --master-host ${ip} --master-port 5000 --worker-id W2_Ahmad --threads 6`;
-      document.getElementById("cmd-umer").textContent = `.\\csharp\\dist\\cluster\\CoBuy.Cluster.exe worker --master-host ${ip} --master-port 5000 --worker-id W3_Umer --threads 4`;
+      document.getElementById("cmd-ahmad").textContent = `.\\csharp\\dist\\cluster\\CoBuy.Cluster.exe worker --master-host ${ip} --master-port 5000 --worker-id W2_Ahmad --threads 12`;
+      document.getElementById("cmd-umer").textContent = `.\\csharp\\dist\\cluster\\CoBuy.Cluster.exe worker --master-host ${ip} --master-port 5000 --worker-id W3_Umer --threads 8`;
 
       const t8 = (OVERVIEW.threads || []).find((x) => String(x.threads) === "8");
       if (t8) {
-        document.getElementById("ov-kpi-omp").textContent = Number(t8.median_kernel_s).toFixed(2) + " s";
-        document.getElementById("ov-kpi-omp-sub").textContent = `${Number(t8.kernel_speedup).toFixed(2)}x vs 1T C++`;
-        document.getElementById("ov-omp-time").textContent = `${Number(t8.median_kernel_s).toFixed(2)} s kernel / ${Number(t8.median_e2e_s).toFixed(2)} s E2E`;
+        const e2eSpd = Number(t8.speedup_vs_seq ?? t8.e2e_speedup ?? 0);
+        document.getElementById("ov-kpi-omp").textContent = Number(t8.median_e2e_s).toFixed(2) + " s";
+        document.getElementById("ov-kpi-omp-sub").textContent = `${e2eSpd.toFixed(2)}x E2E vs sequential (${Number(t8.kernel_speedup).toFixed(2)}x kernel)`;
+        document.getElementById("ov-omp-time").textContent = `${Number(t8.median_e2e_s).toFixed(2)} s E2E (${Number(t8.median_kernel_s).toFixed(2)} s kernel)`;
       }
       const ft0 = (OVERVIEW.fault_tolerance || []).find((x) => x.scenario === "healthy_3workers");
       if (ft0) {
         document.getElementById("ov-dist-time").textContent = `${Number(ft0.wall_s).toFixed(2)} s (${Number(ft0.traffic_mb).toFixed(2)} MB)`;
       }
 
-      document.getElementById("tbl-threads").innerHTML = (OVERVIEW.threads || []).map((r) => `
-        <tr><td>${r.threads}</td><td class="num">${Number(r.median_kernel_s).toFixed(3)}</td><td class="num"><strong>${Number(r.kernel_speedup).toFixed(2)}x</strong></td><td class="num">${Number(r.efficiency_vs_phys_cores_pct).toFixed(1)}%</td><td class="num">${Number(r.median_e2e_s).toFixed(3)}</td><td class="num">${Number(r.e2e_speedup).toFixed(2)}x</td></tr>`).join("");
+      document.getElementById("tbl-threads").innerHTML = (OVERVIEW.threads || []).map((r) => {
+        const eff = Number(r.efficiency_vs_seq_phys_pct ?? r.efficiency_vs_phys_cores_pct ?? 0);
+        const e2eSpd = Number(r.speedup_vs_seq ?? r.e2e_speedup ?? 0);
+        return `<tr><td>${r.threads}</td><td class="num">${Number(r.median_kernel_s).toFixed(3)}</td><td class="num"><strong>${Number(r.kernel_speedup).toFixed(2)}x</strong></td><td class="num">${eff.toFixed(1)}%</td><td class="num">${Number(r.median_e2e_s).toFixed(3)}</td><td class="num"><strong>${e2eSpd.toFixed(2)}x</strong></td></tr>`;
+      }).join("");
 
       document.getElementById("tbl-sched").innerHTML = (OVERVIEW.scheduling || []).map((r) => `
         <tr><td>${r.workload}</td><td class="mono">${r.strategy}</td><td class="num"><strong>${Number(r.median_compute_s).toFixed(3)}</strong></td><td class="num">${Number(r.imbalance_max_over_avg).toFixed(3)}x</td></tr>`).join("");
@@ -1261,8 +1265,10 @@
       document.getElementById("tbl-fs").innerHTML = (OVERVIEW.false_sharing || []).map((r) => `
         <tr><td>${r.threads}T</td><td class="num">${(Number(r.unpadded_median_s) * 1000).toFixed(0)}</td><td class="num">${(Number(r.padded_64B_median_s) * 1000).toFixed(0)}</td><td class="num"><strong>${Number(r.speedup_from_fix).toFixed(2)}x</strong></td></tr>`).join("");
 
-      document.getElementById("tbl-ft").innerHTML = (OVERVIEW.fault_tolerance || []).map((r) => `
-        <tr><td>${r.scenario}</td><td class="num">${Number(r.wall_s).toFixed(2)}</td><td class="num">${Number(r.overhead_vs_healthy_pct) >= 0 ? "+" : ""}${Number(r.overhead_vs_healthy_pct).toFixed(1)}%</td><td class="num">${Number(r.detection_time_s) > 0 ? Number(r.detection_time_s).toFixed(2) : "—"}</td><td class="num">${r.failures_detected}</td><td class="num">${Number(r.traffic_mb).toFixed(2)}</td><td><span class="tag tag-ok">${r.exact_match === "True" ? "Exact" : r.exact_match}</span></td></tr>`).join("");
+      document.getElementById("tbl-ft").innerHTML = (OVERVIEW.fault_tolerance || []).map((r) => {
+        const lat = Number(r.detection_latency_s ?? r.detection_time_s ?? 0);
+        return `<tr><td>${r.scenario}</td><td class="num">${Number(r.wall_s).toFixed(2)}</td><td class="num">${Number(r.overhead_vs_healthy_pct) >= 0 ? "+" : ""}${Number(r.overhead_vs_healthy_pct).toFixed(1)}%</td><td class="num">${lat > 0 ? lat.toFixed(3) : "—"}</td><td class="num">${r.failures_detected}</td><td class="num">${Number(r.traffic_mb).toFixed(2)}</td><td><span class="tag tag-ok">${r.exact_match === "True" ? "Exact" : r.exact_match}</span></td></tr>`;
+      }).join("");
 
       document.getElementById("tbl-strong").innerHTML = (OVERVIEW.scaling_strong || []).map((r) => `
         <tr><td>${r.workers}</td><td class="num">${Number(r.median_wall_s).toFixed(2)}</td><td class="num"><strong>${Number(r.speedup_vs_1w).toFixed(2)}x</strong></td><td class="num">${Number(r.efficiency_pct).toFixed(1)}%</td><td class="num">${Number(r.workers) === 1 ? "—" : Number(r.karp_flatt_e).toFixed(3)}</td><td class="num">${Number(r.traffic_mb).toFixed(2)}</td></tr>`).join("");

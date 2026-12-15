@@ -42,3 +42,6 @@ results/gui_live_status.json
 .vs/
 .vscode/
 .idea/
+
+cpp/bin/count_pairs_old_*.dll
+

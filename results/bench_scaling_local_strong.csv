@@ -1,4 +1,4 @@
-env,workers,threads_per_worker,partitions,median_wall_s,avg_worker_compute_s,master_comm_s,traffic_mb,comm_share_pct,speedup_vs_1w,efficiency_pct,karp_flatt_e,exact_match
-local_loopback_csharp,1,2,24,4.603,4.603,8.1980,3.517,178.09,1.000,100.0,0.0000,True
-local_loopback_csharp,2,2,24,3.154,1.577,9.3238,3.673,295.67,1.460,73.0,0.3701,True
-local_loopback_csharp,3,2,24,2.948,0.983,13.2617,3.829,449.82,1.561,52.0,0.4607,True
+env,workers,threads_per_worker,partitions,median_wall_s,avg_worker_compute_s,comm_s,traffic_mb,comm_share_pct,speedup_vs_1w,efficiency_pct,karp_flatt_e,exact_match
+local_loopback_csharp,1,2,24,7.973,7.098,0.2903,3.518,3.64,1.000,100.0,0.0000,True
+local_loopback_csharp,2,2,24,4.000,3.380,0.1503,3.674,3.76,1.993,99.7,0.0033,True
+local_loopback_csharp,3,2,24,2.988,2.321,0.1636,3.830,5.48,2.669,89.0,0.0621,True

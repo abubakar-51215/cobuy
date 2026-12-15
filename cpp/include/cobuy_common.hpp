@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -147,6 +148,105 @@ inline PartitionData concat_partitions(const std::vector<PartitionData>& parts) 
         running += static_cast<int64_t>(p.items.size());
     }
     return all;
+}
+
+// ---------------------------------------------------------------------------
+// Shared hot-path helpers. The sequential baseline and the OpenMP kernel call
+// exactly the same functions, so the 1-thread OpenMP run and the baseline do the
+// same work per basket and the measured speedup comes only from parallelism.
+// ---------------------------------------------------------------------------
+
+inline int32_t bsearch_freq(const int32_t* arr, int32_t n, int32_t target) {
+    int32_t lo = 0, hi = n - 1;
+    while (lo <= hi) {
+        int32_t mid = lo + ((hi - lo) >> 1);
+        int32_t v = arr[mid];
+        if (v == target) return mid;
+        if (v < target) lo = mid + 1;
+        else hi = mid - 1;
+    }
+    return -1;
+}
+
+// Writes the sorted dense indices of the frequent items of one basket into buf.
+// Returns k (number of frequent items in the basket).
+inline int gather_frequent(const int32_t* items, int64_t s, int64_t e,
+                           const int32_t* freq_ids, int32_t m, std::vector<int32_t>& buf) {
+    if (static_cast<int64_t>(buf.size()) < e - s) buf.resize(static_cast<size_t>(e - s));
+    int k = 0;
+    for (int64_t pos = s; pos < e; ++pos) {
+        int32_t idx = bsearch_freq(freq_ids, m, items[pos]);
+        if (idx >= 0) buf[k++] = idx;
+    }
+    if (k > 1) std::sort(buf.begin(), buf.begin() + k);
+    return k;
+}
+
+// Adds +1 to every (i < j) pair of the k frequent indices in the flat
+// upper-triangular table of size m(m-1)/2.
+inline void add_basket_pairs(const int32_t* __restrict f, int k, int64_t m, int32_t* __restrict tri) {
+    for (int a = 0; a < k - 1; ++a) {
+        const int64_t ia = f[a];
+        int32_t* __restrict row = tri + (ia * (2 * m - ia - 1) / 2 - (ia + 1));
+        for (int c = a + 1; c < k; ++c) row[f[c]] += 1;
+    }
+}
+
+// Open-addressing (linear probing) counter for product ids >= 0.
+// Much faster than std::unordered_map for 27.8M increments over ~167k keys,
+// and used identically by the baseline (one table) and the OpenMP kernel
+// (one private table per thread, merged at the end).
+struct OpenHashCounter {
+    int log2 = 19;
+    uint32_t mask = 0;
+    std::vector<int32_t> keys;
+    std::vector<int32_t> counts;
+    int64_t used = 0;
+
+    explicit OpenHashCounter(int log2_cap = 19) { reset(log2_cap); }
+
+    void reset(int log2_cap) {
+        log2 = log2_cap;
+        mask = (1u << log2) - 1u;
+        keys.assign(static_cast<size_t>(1u) << log2, -1);
+        counts.assign(static_cast<size_t>(1u) << log2, 0);
+        used = 0;
+    }
+
+    inline uint32_t slot_of(int32_t key) const {
+        return (static_cast<uint32_t>(key) * 2654435761u) >> (32 - log2);
+    }
+
+    void grow() {
+        std::vector<int32_t> ok = std::move(keys);
+        std::vector<int32_t> oc = std::move(counts);
+        reset(log2 + 1);
+        for (size_t i = 0; i < ok.size(); ++i) {
+            if (ok[i] >= 0) add(ok[i], oc[i]);
+        }
+    }
+
+    inline void add(int32_t key, int32_t c = 1) {
+        uint32_t s = slot_of(key);
+        while (true) {
+            int32_t k = keys[s];
+            if (k == key) { counts[s] += c; return; }
+            if (k < 0) {
+                keys[s] = key;
+                counts[s] = c;
+                if (++used * 10 > static_cast<int64_t>(mask + 1u) * 7) grow();
+                return;
+            }
+            s = (s + 1u) & mask;
+        }
+    }
+};
+
+// Strict command-line parsing: every runner rejects unknown flags instead of
+// silently ignoring them (a mistyped flag must never change results quietly).
+[[noreturn]] inline void die_unknown_flag(const std::string& flag, const char* usage) {
+    std::cerr << "ERROR: unknown or incomplete option '" << flag << "'\n" << usage << "\n";
+    std::exit(2);
 }
 
 struct PairKey {

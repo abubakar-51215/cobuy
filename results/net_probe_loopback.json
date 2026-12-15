@@ -1,5 +1,6 @@
 {
   "env": "csharp_loopback",
-  "alpha_ms": 0.0421,
-  "bandwidth_mb_per_s": 260.96
+  "target_host": "127.0.0.1",
+  "alpha_ms": 0.0639,
+  "bandwidth_mb_per_s": 155.87
 }

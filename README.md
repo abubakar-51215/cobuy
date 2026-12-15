@@ -111,7 +111,7 @@ scripts\run_web.bat
 ```
 
 ### Step 5 — Running Across All Three Physical Laptops (Hotspot / LAN)
-1. **Laptop 1 — Abubakar (Master + Worker 1):** Turn on Windows 11 Mobile Hotspot, run `scripts\setup_firewall.bat` once as Administrator (allows TCP port `5000`), check hotspot IP via `ipconfig` (usually `192.168.137.1`), then run:
+1. **Laptop 1 — Abubakar (Master + Worker 1):** Turn on Windows 11 Mobile Hotspot, run `scripts\setup_firewall.bat` once as Administrator (allows TCP ports `5000` and `5190`), check hotspot IP via `ipconfig` (usually `192.168.137.1`), then run:
    ```bat
    scripts\run_master.bat
    ```
@@ -123,6 +123,7 @@ scripts\run_web.bat
    ```bat
    scripts\run_worker_umer.bat 192.168.137.1
    ```
+   To measure actual Wi-Fi latency ($\alpha$) and bandwidth ($\beta$), run `scripts\run_net_probe_wifi.bat server` on Abubakar's laptop and `scripts\run_net_probe_wifi.bat client 192.168.137.1` on Ahmad's or Umer's laptop (saves `results\net_probe_wifi.json` and `.csv`).
    To demonstrate live fault tolerance, press `Ctrl+C` on Umer's laptop mid-run — Master detects the disconnect, reassigns Umer's partitions to Abubakar and Ahmad, and finishes with an exact match against `results\baseline_full\`.
 
 ---
@@ -132,10 +133,11 @@ scripts\run_web.bat
 | Experiment | Measured Result | Verification |
 | :--- | :--- | :--- |
 | **Apriori Pruning (Full 42.45M Rows)** | `13.91B` possible pairs -> `10.35M` (`99.9256%` eliminated) | `4,551` items, `3,356` pairs, `6,712` rules |
-| **C++17 OpenMP Scaling (4C / 8T, 5-run median)** | `2.18 s` (1T) -> `0.652 s` (4T, `3.35x`, `83.7%` eff) -> `0.398 s` (8T, `5.48x`) | `20/20` runs exact (`0.00e+00` diff) |
-| **Scheduling Under Clustered Skew** | `static`: `0.194 s` (`6.52x` imbalance) vs `dynamic(1024)`: `0.067 s` (`1.15x`, `2.90x` faster) | Identical counts |
-| **Race Condition vs. False Sharing** | Unprotected shared table lost `803–956` updates/run (`0` with private tables); `alignas(64)` fixed cache-line contention | Exact match |
-| **C# Distributed Fault Tolerance (5 Scenarios)** | Pass-1 crash (`+15.6%`), Pass-2 crash (`+40.3%`), >6 s late duplicate (`fail=1, dup=1`), Master `--resume` (`14` tasks restored) | All 5/5 `EXACT MATCH (0.00E+000)` |
+| **C++17 OpenMP Scaling (4C / 8T, 5-run median)** | Sequential `2.333 s` -> OpenMP 8T **`0.744 s` E2E (`3.14x` vs. sequential, `78.4%` eff vs. 4 physical cores)**; kernel `2.262 s` (1T) -> `0.643 s` (4T, `3.52x`) -> `0.403 s` (8T, `5.61x`) | `20/20` runs exact (`0.00e+00` diff) |
+| **Scheduling Under Clustered Skew** | `static`: `0.276 s` (`6.52x` imbalance) vs `dynamic(1024)`: `0.069 s` (`1.36x`, `3.99x` faster) | Identical counts |
+| **Race Condition vs. False Sharing** | Unprotected shared table lost `649–864` updates/run (`0` with private tables); tight-loop false-sharing micro-benchmark: `1.01x` at 1T -> `1.43x` at 4T -> `1.97x` at 8T with `alignas(64)` | Exact match |
+| **C# Distributed Strong & Weak Scaling (5-run median)** | Strong (24 shards): `7.97 s` (1W) -> `4.00 s` (2W, `1.99x`) -> `2.99 s` (3W, `2.67x`, `89.0%` eff, `KF = 0.062`, comm `5.48%`); Weak (8/16/24 shards): `3.06 s -> 2.76 s -> 3.04 s` (`-0.8%` growth, `100.8%` eff) | All exact (`0.00E+000`) |
+| **C# Distributed Fault Tolerance (6 Scenarios)** | Pass-1 25% crash (`+15.2%`, detect `0.31 s`), 50% crash (`-0.1%`, `<0.01 s`), Pass-2 75% crash (`-3.6%`), >6 s late duplicate (`detect 6.24 s, dup=1`), Master `--resume` (`13` tasks restored, workers auto-reconnected) | All 6/6 `EXACT MATCH (0.00E+000)` |
 | **Complexity Extensions** | PCY 2M buckets pruned `31%` (exact); `54` category rules (`shoes.keds -> shoes`, lift `11.90x`); `cap=50` gave `99%` recall | Verified against baseline |
 
 | OpenMP Thread Scaling | Live Fault-Tolerance Recovery | Distributed Scaling |
@@ -146,9 +148,9 @@ scripts\run_web.bat
 
 ## Documentation & Defence Guides
 
-- **Part 2 Progress Report (3 pages):** [docs/CoBuy_CCP_Part2_Progress_Report.pdf](docs/CoBuy_CCP_Part2_Progress_Report.pdf)
-- **Part 3 Final Report (5 pages):** [docs/CoBuy_CCP_Part3_Final_Report.pdf](docs/CoBuy_CCP_Part3_Final_Report.pdf)
+- **Part 2 Progress Report (max 4 pages):** [docs/CoBuy_CCP_Part2_Progress_Report.pdf](docs/CoBuy_CCP_Part2_Progress_Report.pdf)
+- **Part 3 Final Report (max 12 pages):** [docs/CoBuy_CCP_Part3_Final_Report.pdf](docs/CoBuy_CCP_Part3_Final_Report.pdf)
 - **Three-Laptop Network Setup:** [docs/NETWORK_SETUP.md](docs/NETWORK_SETUP.md)
 - **Live 5–7 Minute Demo Runbook:** [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md)
-- **Individual Viva Notes (45 Q&A):** [docs/VIVA.md](docs/VIVA.md)
+- **Individual Viva Notes (50 Q&A):** [docs/VIVA.md](docs/VIVA.md)
 - **Member Contribution Statement:** [CONTRIBUTION_STATEMENT.md](CONTRIBUTION_STATEMENT.md)

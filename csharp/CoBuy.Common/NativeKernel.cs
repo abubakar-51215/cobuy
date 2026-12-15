@@ -40,6 +40,36 @@ public static class NativeKernel
     }
 
     [DllImport("count_pairs", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int cobuy_physical_cores();
+
+    [DllImport("count_pairs", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int cobuy_logical_threads();
+
+    [DllImport("count_pairs", CallingConvention = CallingConvention.Cdecl)]
+    private static extern double cobuy_ram_gb();
+
+    public static int GetPhysicalCores()
+    {
+        EnsureInitialized();
+        try { return Math.Max(1, cobuy_physical_cores()); }
+        catch { return Math.Max(1, Environment.ProcessorCount / 2); }
+    }
+
+    public static int GetLogicalThreads()
+    {
+        EnsureInitialized();
+        try { return Math.Max(1, cobuy_logical_threads()); }
+        catch { return Environment.ProcessorCount; }
+    }
+
+    public static double GetRamGb()
+    {
+        EnsureInitialized();
+        try { return cobuy_ram_gb(); }
+        catch { return GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / (1024.0 * 1024.0 * 1024.0); }
+    }
+
+    [DllImport("count_pairs", CallingConvention = CallingConvention.Cdecl)]
     private static extern int count_pairs_omp(
         int[] items,
         long[] offsets,

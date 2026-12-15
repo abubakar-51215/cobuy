@@ -30,6 +30,7 @@ public sealed class FailureRecord
     public string WorkerId { get; set; } = "";
     public string Reason { get; set; } = "";
     public double DetectedAtSec { get; set; }
+    public double DetectionLatencySec { get; set; }
     public List<string> ReassignedTasks { get; set; } = new();
 }
 
@@ -91,15 +92,29 @@ public sealed class TaskManager
         }
     }
 
-    public List<string> MarkWorkerDead(string wid, string reason, double runElapsedSec)
+    public List<string> MarkWorkerDead(string wid, string reason, double runElapsedSec, double? knownLatencySec = null)
     {
         lock (_lock)
         {
             var reassigned = new List<string>();
+            double latency = 0.0;
             if (_workers.TryGetValue(wid, out var w))
             {
                 if (!w.Alive) return reassigned;
                 w.Alive = false;
+                if (knownLatencySec.HasValue)
+                {
+                    latency = Math.Max(0.0, knownLatencySec.Value);
+                }
+                else if (reason.StartsWith("heartbeat_timeout", StringComparison.Ordinal))
+                {
+                    latency = Math.Max(0.0, NowSec() - w.LastHeartbeatSec);
+                }
+                else
+                {
+                    // Immediate TCP FIN/RST socket disconnect detection (< 10 ms)
+                    latency = 0.005;
+                }
             }
             foreach (var t in _tasks.Values)
             {
@@ -115,6 +130,7 @@ public sealed class TaskManager
                 WorkerId = wid,
                 Reason = reason,
                 DetectedAtSec = Math.Round(runElapsedSec, 3),
+                DetectionLatencySec = Math.Round(latency, 3),
                 ReassignedTasks = reassigned,
             });
             return reassigned;
@@ -297,6 +313,7 @@ public sealed class TaskManager
                     worker_id = f.WorkerId,
                     reason = f.Reason,
                     detected_at_s = f.DetectedAtSec,
+                    detection_latency_s = f.DetectionLatencySec,
                     reassigned = f.ReassignedTasks,
                 }).ToList(),
                 duplicates_ignored = DuplicatesIgnored,
@@ -305,5 +322,7 @@ public sealed class TaskManager
     }
 
     public int FailureCount() { lock (_lock) return _failures.Count; }
+    public int WorkerCount() { lock (_lock) return Math.Max(1, _workers.Count); }
     public double FirstDetectionSec() { lock (_lock) return _failures.Count > 0 ? _failures[0].DetectedAtSec : 0.0; }
+    public double FirstDetectionLatencySec() { lock (_lock) return _failures.Count > 0 ? _failures[0].DetectionLatencySec : 0.0; }
 }

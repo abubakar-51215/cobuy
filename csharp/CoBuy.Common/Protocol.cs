@@ -29,21 +29,26 @@ public static class Protocol
 
     public static (JsonNode? Node, int BytesRecv, double Seconds) RecvJson(NetworkStream stream)
     {
-        var sw = Stopwatch.StartNew();
+        // Wait for the 4-byte length header BEFORE starting the comm timer so idle wait
+        // (worker compute time or WAIT backoff) is never miscounted as network transfer time.
         byte[] header = new byte[4];
         if (!ReadExact(stream, header, 4))
-            return (null, 0, sw.Elapsed.TotalSeconds);
+            return (null, 0, 0.0);
 
+        var sw = Stopwatch.StartNew();
         int len = BinaryPrimitives.ReadInt32BigEndian(header);
         if (len <= 0 || len > 128 * 1024 * 1024)
             throw new IOException($"Invalid frame length: {len}");
 
         byte[] body = new byte[len];
         if (!ReadExact(stream, body, len))
+        {
+            sw.Stop();
             return (null, 4, sw.Elapsed.TotalSeconds);
+        }
 
-        sw.Stop();
         var node = JsonNode.Parse(body);
+        sw.Stop();
         return (node, 4 + len, sw.Elapsed.TotalSeconds);
     }
 

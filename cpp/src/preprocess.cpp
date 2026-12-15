@@ -90,6 +90,7 @@ int main(int argc, char** argv) {
         else if (arg == "--out-dir" && i + 1 < argc) out_parts_dir = argv[++i];
         else if (arg == "--results-dir" && i + 1 < argc) results_dir = argv[++i];
         else if (arg == "--event-type" && i + 1 < argc) target_event = argv[++i];
+        else die_unknown_flag(arg, "preprocess");
     }
 
     if (!fs::exists(csv_path)) {

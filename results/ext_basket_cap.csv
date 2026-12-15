@@ -1,4 +1,4 @@
 basket_cap,max_basket_size,frequent_items,pair_checks,frequent_pairs,recall_vs_exact_pct,precision_vs_exact_pct,median_kernel_s
-none (exact),868,4551,36413234,3356,100.00,100.00,0.318
-cap=50,50,4530,35737964,3335,99.37,100.00,0.413
-cap=20,20,4369,30893388,3054,91.00,100.00,0.382
+none (exact),868,4551,36413234,3356,100.00,100.00,0.446
+cap=50,50,4530,35737964,3335,99.37,100.00,0.507
+cap=20,20,4369,30893388,3054,91.00,100.00,0.385

@@ -23,9 +23,12 @@ public sealed class MasterResult
 {
     public double WallSec { get; set; }
     public double CommSec { get; set; }
+    public double WorkerCommSec { get; set; }
+    public double AvgWorkerComputeSec { get; set; }
     public long BytesTotal { get; set; }
     public int FailuresDetected { get; set; }
     public double FirstDetectionSec { get; set; }
+    public double FirstDetectionLatencySec { get; set; }
     public int DuplicatesIgnored { get; set; }
     public int ResumedDoneTasks { get; set; }
     public int FreqItems { get; set; }
@@ -47,7 +50,9 @@ public sealed class MasterNode
     private readonly int _basketCap;
     private readonly bool _resume;
     private readonly int _stopAfterDone;
+    private readonly string _checkpointMode;
     private readonly bool _verbose;
+    private readonly Func<double?>? _getCrashAtSec;
 
     private readonly object _aggLock = new();
     private readonly object _ckptLock = new();
@@ -69,6 +74,8 @@ public sealed class MasterNode
 
     private long _bytesTotal;
     private double _commSec;
+    private readonly Dictionary<string, double> _workerCommSec = new();
+    private readonly Dictionary<string, double> _workerComputeSec = new();
     private int _resumedDone;
     private volatile bool _stopRequested;
     private readonly List<object> _taskLogs = new();
@@ -79,7 +86,9 @@ public sealed class MasterNode
         double supportRatio = PartitionReader.DefaultSupportRatio,
         double timeoutSec = Protocol.HeartbeatTimeoutSec,
         int numPartitions = 0, int basketCap = 0,
-        bool resume = false, int stopAfterDone = 0, bool verbose = true)
+        bool resume = false, int stopAfterDone = 0,
+        string checkpointMode = "pass", bool verbose = true,
+        Func<double?>? getCrashAtSec = null)
     {
         _host = host;
         _port = port;
@@ -93,8 +102,12 @@ public sealed class MasterNode
         _basketCap = basketCap;
         _resume = resume;
         _stopAfterDone = stopAfterDone;
+        _checkpointMode = (stopAfterDone > 0) ? "task" : checkpointMode.ToLowerInvariant();
         _verbose = verbose;
+        _getCrashAtSec = getCrashAtSec;
     }
+
+    public double CurrentRunElapsedSec() => _runWatch.Elapsed.TotalSeconds;
 
     private void Log(string msg)
     {
@@ -162,25 +175,23 @@ public sealed class MasterNode
         }
     }
 
-    private void SaveCheckpoint()
+    // Lock ordering: always _aggLock -> _tm._lock -> _ckptLock (never reverse) so
+    // task completion, aggregation, barrier transition, and checkpointing are atomic.
+    private void SaveCheckpointLocked()
     {
         if (string.IsNullOrEmpty(_checkpointPath)) return;
+        var cp = new MasterCheckpoint
+        {
+            DoneTasks = _tm.ExportDoneStates(),
+            Pass1Items = _pass1Items.OrderBy(x => x).ToList(),
+            Pass1Pairs = _pass1Pairs.OrderBy(p => p.A).ThenBy(p => p.B).Select(p => new[] { p.A, p.B }).ToList(),
+            CandSingles = _candSingles.ToList(),
+            CandPairs = _candPairs,
+            GlobalSingleCounts = _globalSingleCounts.ToArray(),
+            GlobalPairCounts = _globalPairCounts.ToArray(),
+        };
         lock (_ckptLock)
         {
-            MasterCheckpoint cp;
-            lock (_aggLock)
-            {
-                cp = new MasterCheckpoint
-                {
-                    DoneTasks = _tm.ExportDoneStates(),
-                    Pass1Items = _pass1Items.OrderBy(x => x).ToList(),
-                    Pass1Pairs = _pass1Pairs.OrderBy(p => p.A).ThenBy(p => p.B).Select(p => new[] { p.A, p.B }).ToList(),
-                    CandSingles = _candSingles.ToList(),
-                    CandPairs = _candPairs,
-                    GlobalSingleCounts = _globalSingleCounts.ToArray(),
-                    GlobalPairCounts = _globalPairCounts.ToArray(),
-                };
-            }
             Directory.CreateDirectory(Path.GetDirectoryName(_checkpointPath)!);
             string tmp = _checkpointPath + ".tmp";
             File.WriteAllText(tmp, JsonSerializer.Serialize(cp));
@@ -261,13 +272,29 @@ public sealed class MasterNode
         double wallSec = _runWatch.Elapsed.TotalSeconds;
         WriteStatusFile();
 
+        double maxWorkerComm = 0.0;
+        double avgWorkerComp = 0.0;
+        lock (_aggLock)
+        {
+            if (_workerCommSec.Count > 0)
+                maxWorkerComm = _workerCommSec.Values.Max();
+            if (_workerComputeSec.Count > 0)
+                avgWorkerComp = _workerComputeSec.Values.Average();
+        }
+        // Wall-clock active communication time (critical-path worker comm + active Master serialization/IO per worker)
+        double activeMasterCommPerWorker = _commSec / Math.Max(1, _tm.WorkerCount());
+        double effectiveCommSec = Math.Min(wallSec, Math.Max(maxWorkerComm, activeMasterCommPerWorker));
+
         var res = new MasterResult
         {
             WallSec = Math.Round(wallSec, 4),
-            CommSec = Math.Round(_commSec, 4),
+            CommSec = Math.Round(effectiveCommSec, 4),
+            WorkerCommSec = Math.Round(maxWorkerComm, 4),
+            AvgWorkerComputeSec = Math.Round(avgWorkerComp, 4),
             BytesTotal = Interlocked.Read(ref _bytesTotal),
             FailuresDetected = _tm.FailureCount(),
             FirstDetectionSec = Math.Round(_tm.FirstDetectionSec(), 3),
+            FirstDetectionLatencySec = Math.Round(_tm.FirstDetectionLatencySec(), 3),
             DuplicatesIgnored = _tm.DuplicatesIgnored,
             ResumedDoneTasks = _resumedDone,
         };
@@ -298,10 +325,14 @@ public sealed class MasterNode
                 total_baskets = _totalBaskets,
                 wall_s = res.WallSec,
                 comm_s = res.CommSec,
+                worker_comm_s = res.WorkerCommSec,
+                avg_worker_compute_s = res.AvgWorkerComputeSec,
+                comm_share_pct = res.WallSec > 0 ? Math.Round(100.0 * res.CommSec / res.WallSec, 2) : 0.0,
                 bytes_total = res.BytesTotal,
                 traffic_mb = Math.Round(res.BytesTotal / (1024.0 * 1024.0), 4),
                 failures_detected = res.FailuresDetected,
                 first_detection_s = res.FirstDetectionSec,
+                first_detection_latency_s = res.FirstDetectionLatencySec,
                 duplicates_ignored = res.DuplicatesIgnored,
                 resumed_done_tasks = res.ResumedDoneTasks,
                 frequent_items = freqItems.Count,
@@ -396,7 +427,7 @@ public sealed class MasterNode
                         }
                         if (action == "WAIT")
                         {
-                            var (bs, ts) = Protocol.SendJson(stream, new { type = "WAIT", sleep_s = 0.12 });
+                            var (bs, ts) = Protocol.SendJson(stream, new { type = "WAIT", sleep_s = 0.015 });
                             AddBytes(bs, ts);
                             continue;
                         }
@@ -420,15 +451,22 @@ public sealed class MasterNode
                         string taskId = node["task_id"]!.GetValue<string>();
                         int passNum = node["pass_num"]!.GetValue<int>();
                         double compS = node["compute_s"]?.GetValue<double>() ?? 0.0;
-                        bool accepted = _tm.MarkTaskDone(taskId, wid);
-                        if (!accepted)
+                        double wCommS = node["comm_s"]?.GetValue<double>() ?? 0.0;
+
+                        bool accepted;
+                        bool pass1FinishedNow = false;
+                        int doneTotal = 0;
+
+                        // Atomic critical section: MarkTaskDone + count aggregation + Pass-1 barrier + checkpoint.
+                        // Eliminates any race where Pass 2 starts before a concurrent Pass 1 result is aggregated.
+                        lock (_aggLock)
                         {
-                            Log($"IGNORED late duplicate result for {taskId} from {wid}");
-                        }
-                        else
-                        {
-                            lock (_aggLock)
+                            accepted = _tm.MarkTaskDone(taskId, wid);
+                            if (accepted)
                             {
+                                _workerComputeSec[wid] = _workerComputeSec.GetValueOrDefault(wid) + compS;
+                                _workerCommSec[wid] = _workerCommSec.GetValueOrDefault(wid) + wCommS;
+
                                 if (passNum == 1)
                                 {
                                     foreach (var x in node["local_freq_items"]!.AsArray())
@@ -448,40 +486,45 @@ public sealed class MasterNode
                                     for (int i = 0; i < pc.Count; i++)
                                         _globalPairCounts[i] += pc[i]!.GetValue<int>();
                                 }
-                            }
 
-                            // Transition Pass 1 -> Pass 2 barrier
-                            if (passNum == 1 && _tm.IsPassComplete(1))
-                            {
-                                lock (_aggLock)
+                                if (passNum == 1 && _tm.IsPassComplete(1) && _candSingles.Length == 0)
                                 {
-                                    if (_candSingles.Length == 0)
-                                    {
-                                        _candSingles = _pass1Items.OrderBy(x => x).ToArray();
-                                        _candPairs = _pass1Pairs.OrderBy(p => p.A).ThenBy(p => p.B)
-                                            .Select(p => new[] { p.A, p.B }).ToList();
-                                        _globalSingleCounts = new int[_candSingles.Length];
-                                        _globalPairCounts = new int[_candPairs.Count];
-                                    }
+                                    _candSingles = _pass1Items.OrderBy(x => x).ToArray();
+                                    _candPairs = _pass1Pairs.OrderBy(p => p.A).ThenBy(p => p.B)
+                                        .Select(p => new[] { p.A, p.B }).ToList();
+                                    _globalSingleCounts = new int[_candSingles.Length];
+                                    _globalPairCounts = new int[_candPairs.Count];
+                                    _tm.AdvanceToPass2();
+                                    pass1FinishedNow = true;
                                 }
-                                _tm.AdvanceToPass2();
-                                Log($"PASS 1 BARRIER COMPLETE | Global candidates: {_candSingles.Length:N0} items, {_candPairs.Count:N0} pairs");
-                            }
 
-                            SaveCheckpoint();
-                            lock (_aggLock)
-                            {
+                                bool shouldCkpt = _checkpointMode == "task" || pass1FinishedNow || _tm.IsAllDone();
+                                if (shouldCkpt)
+                                    SaveCheckpointLocked();
+
                                 _taskLogs.Add(new
                                 {
                                     task_id = taskId,
                                     pass_num = passNum,
                                     worker_id = wid,
                                     compute_s = Math.Round(compS, 5),
+                                    worker_comm_s = Math.Round(wCommS, 5),
                                     recv_comm_s = Math.Round(tRecv, 5),
                                     recv_bytes = bRecv,
                                 });
+                                doneTotal = _tm.ExportDoneStates().Count;
                             }
-                            int doneTotal = _tm.ExportDoneStates().Count;
+                        }
+
+                        if (!accepted)
+                        {
+                            Log($"IGNORED late duplicate result for {taskId} from {wid}");
+                        }
+                        else
+                        {
+                            if (pass1FinishedNow)
+                                Log($"PASS 1 BARRIER COMPLETE | Global candidates: {_candSingles.Length:N0} items, {_candPairs.Count:N0} pairs");
+
                             Log($"Pass {passNum} {taskId} DONE by {wid} (comp={compS:F3}s, total={doneTotal}/{_partBaskets.Count * 2})");
                             WriteStatusFile();
 
@@ -505,9 +548,12 @@ public sealed class MasterNode
             {
                 if (!string.IsNullOrEmpty(wid) && !sentDone && !_stopRequested && !_tm.IsAllDone())
                 {
-                    var req = _tm.MarkWorkerDead(wid, "socket_disconnect", _runWatch.Elapsed.TotalSeconds);
+                    double nowElapsed = _runWatch.Elapsed.TotalSeconds;
+                    double? crashAt = _getCrashAtSec?.Invoke();
+                    double? knownLat = crashAt.HasValue ? Math.Max(0.0, nowElapsed - crashAt.Value) : null;
+                    var req = _tm.MarkWorkerDead(wid, "socket_disconnect", nowElapsed, knownLat);
                     if (req.Count > 0)
-                        Log($"WORKER DISCONNECTED: {wid} | Reassigned {req.Count} task(s): [{string.Join(", ", req)}]");
+                        Log($"WORKER DISCONNECTED: {wid} (detect_lat={_tm.FirstDetectionLatencySec():F3}s) | Reassigned {req.Count} task(s): [{string.Join(", ", req)}]");
                     WriteStatusFile();
                 }
             }
