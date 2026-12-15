@@ -71,7 +71,7 @@ class CoBuyGUI(tk.Tk):
         style.configure("CardTitle.TLabel", background="#1e293b", foreground="#f8fafc", font=("Segoe UI", 11, "bold"))
         style.configure("CardText.TLabel", background="#1e293b", foreground="#cbd5e1", font=("Segoe UI", 9.5))
         style.configure("Treeview", background="#0f172a", foreground="#e2e8f0", fieldbackground="#0f172a", rowheight=24, font=("Consolas", 9.5))
-        style.configure("Treeview.Heading", background="#1e293b", foreground="#f8fafc", font=("Segoe UI", 9.5, "bold"))
+        style.configure("Treeview.Heading", background="#1e293b", foreground="#f8fafc", font=("Segoe UI", 10, "bold"))
         style.map("Treeview", background=[("selected", "#2563eb")])
 
     def _build_header(self):
@@ -115,7 +115,7 @@ class CoBuyGUI(tk.Tk):
         ctrl = tk.Frame(self.tab_cluster, bg="#1e293b", padx=12, pady=10)
         ctrl.pack(fill="x", padx=6, pady=8)
 
-        tk.Label(ctrl, text="Cluster Mode:", bg="#1e293b", fg="#e2e8f0", font=("Segoe UI", 9.5, "bold")).grid(row=0, column=0, sticky="w", padx=(0, 6))
+        tk.Label(ctrl, text="Cluster Mode:", bg="#1e293b", fg="#e2e8f0", font=("Segoe UI", 10, "bold")).grid(row=0, column=0, sticky="w", padx=(0, 6))
         self.mode_var = tk.StringVar(value="Local 3-Worker Demo (127.0.0.1)")
         mode_cb = ttk.Combobox(
             ctrl,
@@ -129,24 +129,24 @@ class CoBuyGUI(tk.Tk):
         )
         mode_cb.grid(row=0, column=1, padx=(0, 14))
 
-        tk.Label(ctrl, text="Threads/Worker:", bg="#1e293b", fg="#e2e8f0", font=("Segoe UI", 9.5, "bold")).grid(row=0, column=2, padx=(0, 6))
+        tk.Label(ctrl, text="Threads/Worker:", bg="#1e293b", fg="#e2e8f0", font=("Segoe UI", 10, "bold")).grid(row=0, column=2, padx=(0, 6))
         self.threads_var = tk.StringVar(value="2")
         ttk.Combobox(ctrl, textvariable=self.threads_var, state="readonly", width=5, values=["1", "2", "4", "8"]).grid(row=0, column=3, padx=(0, 14))
 
         self.btn_start = tk.Button(
-            ctrl, text="Start SON Cluster", bg="#16a34a", fg="#ffffff", font=("Segoe UI", 9.5, "bold"),
+            ctrl, text="Start SON Cluster", bg="#16a34a", fg="#ffffff", font=("Segoe UI", 10, "bold"),
             relief="flat", padx=12, pady=5, cursor="hand2", command=self._start_cluster
         )
         self.btn_start.grid(row=0, column=4, padx=4)
 
         self.btn_kill = tk.Button(
-            ctrl, text="Kill Worker 3 Live (Fault Demo)", bg="#dc2626", fg="#ffffff", font=("Segoe UI", 9.5, "bold"),
+            ctrl, text="Kill Worker 3 Live (Fault Demo)", bg="#dc2626", fg="#ffffff", font=("Segoe UI", 10, "bold"),
             relief="flat", padx=12, pady=5, cursor="hand2", state="disabled", command=self._kill_worker3
         )
         self.btn_kill.grid(row=0, column=5, padx=4)
 
         self.btn_stop = tk.Button(
-            ctrl, text="Stop All", bg="#475569", fg="#ffffff", font=("Segoe UI", 9.5, "bold"),
+            ctrl, text="Stop All", bg="#475569", fg="#ffffff", font=("Segoe UI", 10, "bold"),
             relief="flat", padx=10, pady=5, cursor="hand2", state="disabled", command=self._stop_all
         )
         self.btn_stop.grid(row=0, column=6, padx=4)
@@ -155,12 +155,12 @@ class CoBuyGUI(tk.Tk):
         prog = tk.Frame(self.tab_cluster, bg="#1e293b", padx=12, pady=10)
         prog.pack(fill="x", padx=6, pady=(0, 8))
 
-        self.lbl_p1 = tk.Label(prog, text="SON Pass 1 (Local Apriori): 0 / 24", bg="#1e293b", fg="#e2e8f0", font=("Segoe UI", 9.5, "bold"))
+        self.lbl_p1 = tk.Label(prog, text="SON Pass 1 (Local Apriori): 0 / 24", bg="#1e293b", fg="#e2e8f0", font=("Segoe UI", 10, "bold"))
         self.lbl_p1.grid(row=0, column=0, sticky="w")
         self.pb_p1 = ttk.Progressbar(prog, length=380, maximum=24)
         self.pb_p1.grid(row=0, column=1, padx=12, sticky="ew")
 
-        self.lbl_p2 = tk.Label(prog, text="SON Pass 2 (Exact Global Count): 0 / 24", bg="#1e293b", fg="#e2e8f0", font=("Segoe UI", 9.5, "bold"))
+        self.lbl_p2 = tk.Label(prog, text="SON Pass 2 (Exact Global Count): 0 / 24", bg="#1e293b", fg="#e2e8f0", font=("Segoe UI", 10, "bold"))
         self.lbl_p2.grid(row=1, column=0, sticky="w", pady=(6, 0))
         self.pb_p2 = ttk.Progressbar(prog, length=380, maximum=24)
         self.pb_p2.grid(row=1, column=1, padx=12, pady=(6, 0), sticky="ew")
@@ -360,7 +360,7 @@ class CoBuyGUI(tk.Tk):
         top = tk.Frame(self.tab_rules, bg="#1e293b", padx=12, pady=10)
         top.pack(fill="x", padx=6, pady=8)
 
-        tk.Label(top, text="Rule Set:", bg="#1e293b", fg="#e2e8f0", font=("Segoe UI", 9.5, "bold")).pack(side="left", padx=(0, 6))
+        tk.Label(top, text="Rule Set:", bg="#1e293b", fg="#e2e8f0", font=("Segoe UI", 10, "bold")).pack(side="left", padx=(0, 6))
         self.rule_source = tk.StringVar(value="Category-Level Rules (Readable)")
         cb = ttk.Combobox(
             top,
@@ -372,7 +372,7 @@ class CoBuyGUI(tk.Tk):
         cb.pack(side="left", padx=(0, 12))
         cb.bind("<<ComboboxSelected>>", lambda e: self._load_rules())
 
-        tk.Label(top, text="Search:", bg="#1e293b", fg="#e2e8f0", font=("Segoe UI", 9.5, "bold")).pack(side="left", padx=(0, 6))
+        tk.Label(top, text="Search:", bg="#1e293b", fg="#e2e8f0", font=("Segoe UI", 10, "bold")).pack(side="left", padx=(0, 6))
         self.search_var = tk.StringVar()
         ent = tk.Entry(top, textvariable=self.search_var, bg="#0f172a", fg="#f8fafc", insertbackground="#f8fafc", width=26)
         ent.pack(side="left", padx=(0, 10))
@@ -440,7 +440,7 @@ class CoBuyGUI(tk.Tk):
         top = tk.Frame(self.tab_charts, bg="#1e293b", padx=12, pady=10)
         top.pack(fill="x", padx=6, pady=8)
 
-        tk.Label(top, text="Select Figure:", bg="#1e293b", fg="#e2e8f0", font=("Segoe UI", 9.5, "bold")).pack(side="left", padx=(0, 8))
+        tk.Label(top, text="Select Figure:", bg="#1e293b", fg="#e2e8f0", font=("Segoe UI", 10, "bold")).pack(side="left", padx=(0, 8))
         self.fig_dir = PROJECT_ROOT / "docs" / "figures"
         self.fig_var = tk.StringVar()
         self.fig_cb = ttk.Combobox(top, textvariable=self.fig_var, state="readonly", width=42)
