@@ -348,14 +348,15 @@ EXPORT_API int32_t count_pairs_racy_omp(
 
 /*
  * Deliberate False Sharing Demo (Phase 2E):
- * Every thread counts the exact number of frequent-item pair checks in its
- * assigned baskets and updates its OWN per-thread counter slot on every pair.
+ * Precomputes the exact frequent-item pair count for each real basket, then
+ * times the hot parallel counter accumulation loop where each thread increments
+ * its OWN per-thread counter slot on every pair check:
  *   padded == 0 : volatile int64_t stats[tid] packed contiguously (8 bytes apart)
- *                 -> all threads share the same 64-byte L1 cache line (false sharing!)
+ *                 -> all threads share ONE 64-byte L1 cache line (false sharing!)
  *   padded == 1 : alignas(64) PaddedCounter stats[tid] (64 bytes apart)
- *                 -> each thread owns its own cache line (zero false sharing).
+ *                 -> each thread owns its own 64-byte cache line (zero false sharing).
  * Both modes produce 100% IDENTICAL exact counts, isolating cache-line contention
- * cleanly from race conditions.
+ * cleanly from race conditions and from binary-search overhead.
  */
 EXPORT_API int64_t bench_false_sharing_omp(
     const int32_t* items,
@@ -372,6 +373,23 @@ EXPORT_API int64_t bench_false_sharing_omp(
     if (num_threads > 64) num_threads = 64;
     if (repeats < 1) repeats = 1;
 
+    // Precompute exact pair count per real basket outside the timed loop
+    std::vector<int32_t> basket_pairs(static_cast<size_t>(n_baskets), 0);
+    for (int64_t b = 0; b < n_baskets; ++b) {
+        int64_t start = offsets[b];
+        int64_t end = offsets[b + 1];
+        if (end - start < 2) continue;
+        int32_t k = 0;
+        for (int64_t pos = start; pos < end; ++pos) {
+            if (find_freq_index(freq_ids, m, items[pos]) >= 0) {
+                ++k;
+            }
+        }
+        if (k >= 2) {
+            basket_pairs[b] = k * (k - 1) / 2;
+        }
+    }
+
     omp_set_dynamic(0);
     omp_set_num_threads(num_threads);
 
@@ -382,35 +400,26 @@ EXPORT_API int64_t bench_false_sharing_omp(
         padded_stats[i].value = 0;
     }
 
+    const int32_t* bp = basket_pairs.data();
     double t0 = omp_get_wtime();
     for (int rep = 0; rep < repeats; ++rep) {
         #pragma omp parallel num_threads(num_threads)
         {
             const int tid = omp_get_thread_num();
-            std::vector<int32_t> f_idxs;
-            f_idxs.reserve(256);
-
-            #pragma omp for schedule(guided, 64)
-            for (int64_t b = 0; b < n_baskets; ++b) {
-                int64_t start = offsets[b];
-                int64_t end = offsets[b + 1];
-                if (end - start < 2) continue;
-                f_idxs.clear();
-                for (int64_t pos = start; pos < end; ++pos) {
-                    int32_t idx = find_freq_index(freq_ids, m, items[pos]);
-                    if (idx >= 0) f_idxs.push_back(idx);
-                }
-                const int32_t k = static_cast<int32_t>(f_idxs.size());
-                if (k < 2) continue;
-                const int64_t pairs_in_basket = static_cast<int64_t>(k) * (k - 1) / 2;
-
-                if (padded == 0) {
-                    for (int64_t c = 0; c < pairs_in_basket; ++c) {
+            if (padded == 0) {
+                #pragma omp for schedule(static)
+                for (int64_t b = 0; b < n_baskets; ++b) {
+                    int32_t cnt = bp[b];
+                    for (int32_t c = 0; c < cnt; ++c) {
                         unpadded_stats[tid] = unpadded_stats[tid] + 1;
                     }
-                } else {
-                    volatile int64_t* slot = &padded_stats[tid].value;
-                    for (int64_t c = 0; c < pairs_in_basket; ++c) {
+                }
+            } else {
+                volatile int64_t* slot = &padded_stats[tid].value;
+                #pragma omp for schedule(static)
+                for (int64_t b = 0; b < n_baskets; ++b) {
+                    int32_t cnt = bp[b];
+                    for (int32_t c = 0; c < cnt; ++c) {
                         *slot = *slot + 1;
                     }
                 }

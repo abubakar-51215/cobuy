@@ -1,0 +1,46 @@
+{
+  "hardware": {
+    "hostname": "Abubakar",
+    "os": "Microsoft Windows 11 Pro",
+    "machine": "AMD64",
+    "python_version": "3.14.7",
+    "cpu_model": "11th Gen Intel(R) Core(TM) i5-1145G7 @ 2.60GHz",
+    "physical_cores": 4,
+    "logical_threads": 8,
+    "ram_gb": 15.69
+  },
+  "false_sharing": [
+    {
+      "threads": 1,
+      "unpadded_median_s": 0.188,
+      "padded_64B_median_s": 0.186,
+      "speedup_from_fix": 1.01,
+      "exact_pair_count": 6090737,
+      "output_identical": true
+    },
+    {
+      "threads": 2,
+      "unpadded_median_s": 0.13,
+      "padded_64B_median_s": 0.098,
+      "speedup_from_fix": 1.33,
+      "exact_pair_count": 6090737,
+      "output_identical": true
+    },
+    {
+      "threads": 4,
+      "unpadded_median_s": 0.098,
+      "padded_64B_median_s": 0.053,
+      "speedup_from_fix": 1.85,
+      "exact_pair_count": 6090737,
+      "output_identical": true
+    },
+    {
+      "threads": 8,
+      "unpadded_median_s": 0.08,
+      "padded_64B_median_s": 0.037,
+      "speedup_from_fix": 2.16,
+      "exact_pair_count": 6090737,
+      "output_identical": true
+    }
+  ]
+}

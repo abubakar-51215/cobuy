@@ -1,0 +1,5 @@
+threads,unpadded_median_s,padded_64B_median_s,speedup_from_fix,exact_pair_count,output_identical
+1,0.188,0.186,1.01,6090737,True
+2,0.13,0.098,1.33,6090737,True
+4,0.098,0.053,1.85,6090737,True
+8,0.08,0.037,2.16,6090737,True
