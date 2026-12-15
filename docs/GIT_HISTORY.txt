@@ -1,3 +1,17 @@
+a9f71c3 | 2026-12-16 00:17:11 +0500 | Abubakar | Pre-hotspot sync: AC net-probe, sync VIVA/DEMO_SCRIPT numbers, strict T2 NOT MET (E2E 2.36x) & Part 2 re-measure note
+ README.md                              |   2 +-
+ docs/CoBuy_CCP_Part3_Final_Report.docx | Bin 683758 -> 683847 bytes
+ docs/CoBuy_CCP_Part3_Final_Report.pdf  | Bin 703917 -> 704246 bytes
+ docs/DEMO_SCRIPT.md                    |   2 +-
+ docs/VIVA.md                           |  34 ++++++++++++++++-----------------
+ results/net_probe_loopback.csv         |   2 +-
+ results/net_probe_loopback.json        |   4 ++--
+ 7 files changed, 22 insertions(+), 22 deletions(-)
+
+8b2510d | 2026-12-16 00:10:21 +0500 | Abubakar | Docs: regenerate UTF-8 GIT_HISTORY.txt after AC + Best performance session
+ docs/GIT_HISTORY.txt | 25 +++++++++++++++++++++++++
+ 1 file changed, 25 insertions(+)
+
 bbd2925 | 2026-12-16 00:10:19 +0500 | Abubakar | Benchmarks (AC + Best performance): clean single-session Part 2 (9x), Fault (5x), Scaling (5x) & updated humanized reports
  README.md                                 |   6 +-
  build.bat                                 |   6 +-
