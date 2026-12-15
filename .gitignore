@@ -13,6 +13,9 @@ results/fault_*/
 results/scale_*/
 results/demo_*/
 results/gui_*/
+results/gui_live_status.json
+results/web_live_run/
+results/web_live_status.json
 results/threaded_full/*.csv
 results/distributed_full/
 

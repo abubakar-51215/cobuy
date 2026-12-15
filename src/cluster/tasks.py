@@ -228,12 +228,30 @@ class TaskManager:
         with self.lock:
             p1 = [t for t in self.tasks.values() if t.pass_num == 1]
             p2 = [t for t in self.tasks.values() if t.pass_num == 2]
+            p1_map = {t.partition_id: t for t in p1}
+            p2_map = {t.partition_id: t for t in p2}
+            partitions_state = []
+            for pid in sorted(p1_map.keys()):
+                t1 = p1_map[pid]
+                t2 = p2_map.get(pid)
+                partitions_state.append(
+                    {
+                        "pid": pid,
+                        "p1_state": t1.state,
+                        "p1_worker": t1.worker_id,
+                        "p1_attempts": t1.attempts,
+                        "p2_state": t2.state if t2 else "PENDING",
+                        "p2_worker": t2.worker_id if t2 else None,
+                        "p2_attempts": t2.attempts if t2 else 0,
+                    }
+                )
             return {
                 "current_pass": self.current_pass,
                 "pass1_done": sum(1 for t in p1 if t.state == "DONE"),
                 "pass1_total": len(p1),
                 "pass2_done": sum(1 for t in p2 if t.state == "DONE"),
                 "pass2_total": len(p2),
+                "partitions": partitions_state,
                 "workers": {
                     wid: {
                         "hostname": w.hostname,

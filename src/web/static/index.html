@@ -1,930 +1,1838 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>CoBuy — Parallel &amp; Distributed Market Basket Dashboard</title>
-<style>
-  :root {
-    --bg: #f1f5f9;
-    --surface: #ffffff;
-    --sidebar: #0f172a;
-    --sidebar-hover: #1e293b;
-    --primary: #2563eb;
-    --primary-soft: #eff6ff;
-    --success: #16a34a;
-    --success-soft: #dcfce7;
-    --danger: #dc2626;
-    --danger-soft: #fee2e2;
-    --warn: #d97706;
-    --warn-soft: #fef3c7;
-    --text: #0f172a;
-    --muted: #475569;
-    --border: #e2e8f0;
-    --radius: 12px;
-  }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0;
-    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
-    background: var(--bg);
-    color: var(--text);
-    line-height: 1.5;
-  }
-  .layout {
-    display: grid;
-    grid-template-columns: 260px 1fr;
-    min-height: 100vh;
-  }
-  aside.sidebar {
-    background: var(--sidebar);
-    color: #f8fafc;
-    padding: 20px 14px;
-    display: flex;
-    flex-direction: column;
-    position: sticky;
-    top: 0;
-    height: 100vh;
-  }
-  .brand {
-    padding: 4px 10px 18px 10px;
-    border-bottom: 1px solid #1e293b;
-    margin-bottom: 14px;
-  }
-  .brand h1 {
-    margin: 0;
-    font-size: 1.45rem;
-    letter-spacing: -0.02em;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  .brand-pill {
-    font-size: 0.7rem;
-    background: var(--primary);
-    color: #fff;
-    padding: 2px 7px;
-    border-radius: 999px;
-    font-weight: 700;
-  }
-  .brand p {
-    margin: 4px 0 0 0;
-    font-size: 0.78rem;
-    color: #94a3b8;
-  }
-  nav.nav-list {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    flex: 1;
-  }
-  .nav-btn {
-    width: 100%;
-    text-align: left;
-    background: transparent;
-    color: #cbd5e1;
-    border: none;
-    border-radius: 8px;
-    padding: 10px 12px;
-    font-size: 0.92rem;
-    font-weight: 600;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    transition: background 0.15s, color 0.15s;
-  }
-  .nav-btn:hover { background: var(--sidebar-hover); color: #ffffff; }
-  .nav-btn[aria-current="page"] { background: var(--primary); color: #ffffff; }
-  .nav-num {
-    width: 22px;
-    height: 22px;
-    border-radius: 6px;
-    background: rgba(255,255,255,0.12);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 0.78rem;
-    flex-shrink: 0;
-  }
-  .sidebar-footer {
-    border-top: 1px solid #1e293b;
-    padding: 12px 10px 0 10px;
-    font-size: 0.76rem;
-    color: #94a3b8;
-  }
-  main.content {
-    padding: 24px 30px 44px 30px;
-    max-width: 1260px;
-    width: 100%;
-    margin: 0 auto;
-  }
-  .page { display: none; }
-  .page.active { display: block; }
-  .page-header {
-    margin-bottom: 18px;
-  }
-  .page-header h2 {
-    margin: 0 0 4px 0;
-    font-size: 1.55rem;
-    color: var(--text);
-  }
-  .page-guide {
-    background: var(--primary-soft);
-    border-left: 4px solid var(--primary);
-    padding: 10px 14px;
-    border-radius: 0 8px 8px 0;
-    font-size: 0.92rem;
-    color: #1e3a8a;
-    margin-top: 8px;
-  }
-  .grid-kpi {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
-    gap: 14px;
-    margin-bottom: 20px;
-  }
-  .kpi {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 14px 16px;
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
-  }
-  .kpi-label {
-    font-size: 0.78rem;
-    color: var(--muted);
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-  }
-  .kpi-val {
-    font-size: 1.5rem;
-    font-weight: 800;
-    margin: 4px 0 2px 0;
-    color: var(--text);
-  }
-  .kpi-sub { font-size: 0.8rem; color: var(--muted); }
-  .card {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 18px 20px;
-    margin-bottom: 18px;
-    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
-  }
-  .card h3 {
-    margin: 0 0 6px 0;
-    font-size: 1.1rem;
-  }
-  .card-sub {
-    margin: 0 0 14px 0;
-    color: var(--muted);
-    font-size: 0.9rem;
-  }
-  .flow-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-    gap: 12px;
-  }
-  .flow-step {
-    background: #f8fafc;
-    border: 1px solid var(--border);
-    border-top: 4px solid var(--primary);
-    border-radius: 10px;
-    padding: 13px 14px;
-  }
-  .flow-step strong { display: block; margin-bottom: 4px; color: var(--text); }
-  .flow-step span { font-size: 0.85rem; color: var(--muted); }
-  .laptop-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-    gap: 14px;
-  }
-  .laptop-card {
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 14px 16px;
-    background: #f8fafc;
-  }
-  .laptop-card.master { border-left: 5px solid var(--primary); }
-  .laptop-card.worker { border-left: 5px solid #0ea5e9; }
-  .laptop-card.alive { border-color: #86efac; background: #f0fdf4; }
-  .laptop-card.dead { border-color: #fca5a5; background: #fef2f2; }
-  .badge {
-    display: inline-block;
-    padding: 2px 9px;
-    border-radius: 999px;
-    font-size: 0.76rem;
-    font-weight: 700;
-  }
-  .badge-blue { background: var(--primary-soft); color: #1d4ed8; }
-  .badge-green { background: var(--success-soft); color: #15803d; }
-  .badge-red { background: var(--danger-soft); color: #b91c1c; }
-  .badge-amber { background: var(--warn-soft); color: #92400e; }
-  .controls-bar {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-    align-items: center;
-  }
-  select, input[type="text"], input[type="search"] {
-    padding: 8px 11px;
-    border: 1px solid #cbd5e1;
-    border-radius: 8px;
-    font-size: 0.9rem;
-    background: #ffffff;
-    color: var(--text);
-  }
-  .btn {
-    border: none;
-    border-radius: 8px;
-    padding: 9px 15px;
-    font-size: 0.9rem;
-    font-weight: 700;
-    cursor: pointer;
-    transition: opacity 0.15s, transform 0.05s;
-  }
-  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
-  .btn:active:not(:disabled) { transform: scale(0.98); }
-  .btn-green { background: var(--success); color: #fff; }
-  .btn-red { background: var(--danger); color: #fff; }
-  .btn-blue { background: var(--primary); color: #fff; }
-  .btn-gray { background: #475569; color: #fff; }
-  .btn-outline { background: #fff; color: var(--text); border: 1px solid #cbd5e1; }
-  .progress-row { margin: 10px 0; }
-  .progress-label {
-    display: flex;
-    justify-content: space-between;
-    font-size: 0.88rem;
-    font-weight: 600;
-    margin-bottom: 4px;
-  }
-  .progress-track {
-    width: 100%;
-    height: 14px;
-    background: #e2e8f0;
-    border-radius: 999px;
-    overflow: hidden;
-  }
-  .progress-fill {
-    height: 100%;
-    width: 0%;
-    background: linear-gradient(90deg, #2563eb, #0ea5e9);
-    transition: width 0.25s ease;
-  }
-  .progress-fill.p2 { background: linear-gradient(90deg, #16a34a, #22c55e); }
-  .verify-banner {
-    padding: 12px 16px;
-    border-radius: 10px;
-    font-weight: 700;
-    margin-top: 12px;
-    display: none;
-  }
-  .verify-banner.pass { display: block; background: var(--success-soft); color: #14532d; border: 1px solid #86efac; }
-  .verify-banner.fail { display: block; background: var(--danger-soft); color: #7f1d1d; border: 1px solid #fca5a5; }
-  .terminal {
-    background: #020617;
-    color: #86efac;
-    font-family: Consolas, 'Courier New', monospace;
-    font-size: 0.82rem;
-    padding: 12px 14px;
-    border-radius: 8px;
-    max-height: 230px;
-    overflow-y: auto;
-    white-space: pre-wrap;
-    margin-top: 8px;
-  }
-  .table-wrap {
-    width: 100%;
-    overflow-x: auto;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-  }
-  table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 0.88rem;
-  }
-  th, td {
-    padding: 9px 11px;
-    border-bottom: 1px solid var(--border);
-    text-align: left;
-  }
-  th {
-    background: #f8fafc;
-    font-weight: 700;
-    color: #334155;
-    white-space: nowrap;
-  }
-  tr:last-child td { border-bottom: none; }
-  tr:hover td { background: #f8fafc; }
-  .chart-img {
-    width: 100%;
-    max-width: 780px;
-    display: block;
-    margin: 12px auto 4px auto;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    cursor: zoom-in;
-    background: #fff;
-  }
-  .two-col {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
-    gap: 16px;
-  }
-  .cmd-box {
-    background: #0f172a;
-    color: #e2e8f0;
-    font-family: Consolas, monospace;
-    font-size: 0.84rem;
-    padding: 10px 12px;
-    border-radius: 8px;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 10px;
-    margin-top: 8px;
-    overflow-x: auto;
-  }
-  .cmd-box code { white-space: pre; }
-  details.viva-item {
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    margin-bottom: 8px;
-    background: #fff;
-    overflow: hidden;
-  }
-  details.viva-item summary {
-    padding: 11px 14px;
-    font-weight: 600;
-    cursor: pointer;
-    list-style: none;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 10px;
-  }
-  details.viva-item summary:hover { background: #f8fafc; }
-  details.viva-item[open] summary { border-bottom: 1px solid var(--border); background: var(--primary-soft); color: #1e3a8a; }
-  .viva-ans {
-    padding: 11px 14px;
-    font-size: 0.91rem;
-    color: #334155;
-  }
-  dialog#img-modal {
-    border: none;
-    border-radius: 12px;
-    padding: 12px;
-    max-width: 94vw;
-    box-shadow: 0 20px 50px rgba(0,0,0,0.45);
-  }
-  dialog#img-modal::backdrop { background: rgba(15,23,42,0.72); }
-  dialog#img-modal img { max-width: 88vw; max-height: 82vh; display: block; }
-  @media (max-width: 860px) {
-    .layout { grid-template-columns: 1fr; }
-    aside.sidebar { height: auto; position: static; }
-    main.content { padding: 16px; }
-  }
-</style>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CoBuy — Parallel &amp; Distributed Market Basket Analytics</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-2: #f1f5f9;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #475569;
+      --subtle: #64748b;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --primary-soft: #eff6ff;
+      --success: #16a34a;
+      --success-soft: #f0fdf4;
+      --danger: #dc2626;
+      --danger-soft: #fef2f2;
+      --warning: #d97706;
+      --warning-soft: #fffbeb;
+      --purple: #7c3aed;
+      --purple-soft: #f5f3ff;
+      --radius: 12px;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+      --font: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+      --mono: "Cascadia Code", "Consolas", ui-monospace, monospace;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--font);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      min-height: 100vh;
+    }
+
+    .app-shell {
+      display: grid;
+      grid-template-columns: 264px minmax(0, 1fr);
+      min-height: 100vh;
+    }
+
+    .sidebar {
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 20px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 4px 8px 14px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+    }
+    .brand-badge {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 16px;
+      color: #fff;
+      flex-shrink: 0;
+    }
+    .brand h1 { font-size: 18px; margin: 0; color: #fff; letter-spacing: -0.01em; }
+    .brand p { font-size: 11px; margin: 2px 0 0; color: #94a3b8; }
+
+    .nav-section {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #64748b;
+      padding: 4px 10px 0;
+      font-weight: 700;
+    }
+
+    .nav-list {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .nav-btn {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      padding: 9px 11px;
+      border: 0;
+      border-radius: 9px;
+      background: transparent;
+      color: #cbd5e1;
+      font-family: inherit;
+      font-size: 13.5px;
+      font-weight: 500;
+      text-align: left;
+      cursor: pointer;
+      transition: background 0.14s, color 0.14s;
+    }
+    .nav-btn:hover { background: rgba(148, 163, 184, 0.12); color: #fff; }
+    .nav-btn[aria-current="page"] {
+      background: #2563eb;
+      color: #fff;
+      font-weight: 600;
+      box-shadow: 0 2px 8px rgba(37, 99, 235, 0.35);
+    }
+    .nav-num {
+      width: 21px;
+      height: 21px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.1);
+      display: grid;
+      place-items: center;
+      font-size: 11px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+    .nav-btn[aria-current="page"] .nav-num { background: rgba(255, 255, 255, 0.24); }
+
+    .sidebar-footer {
+      margin-top: auto;
+      padding: 12px;
+      border-radius: 10px;
+      background: rgba(30, 41, 59, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      font-size: 11.5px;
+      color: #94a3b8;
+    }
+    .sidebar-footer strong { color: #f8fafc; display: block; margin-bottom: 3px; }
+
+    .main {
+      padding: 26px 32px 52px;
+      max-width: 1340px;
+      width: 100%;
+    }
+
+    .page { display: none; }
+    .page.active { display: block; animation: fadeIn 0.16s ease-out; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+
+    .page-header {
+      margin-bottom: 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .page-header h2 {
+      margin: 0;
+      font-size: 25px;
+      letter-spacing: -0.02em;
+      color: var(--text);
+    }
+    .page-header p {
+      margin: 4px 0 0;
+      color: var(--muted);
+      font-size: 14px;
+      max-width: 780px;
+    }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+    .stack { display: flex; flex-direction: column; gap: 16px; }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      box-shadow: var(--shadow);
+    }
+    .card h3 { margin: 0 0 6px; font-size: 16px; color: var(--text); }
+    .card .desc { margin: 0 0 14px; font-size: 13px; color: var(--muted); }
+
+    .kpi-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 15px 17px;
+      box-shadow: var(--shadow);
+      border-top: 3px solid var(--primary);
+    }
+    .kpi-card.green { border-top-color: var(--success); }
+    .kpi-card.purple { border-top-color: var(--purple); }
+    .kpi-card.amber { border-top-color: var(--warning); }
+    .kpi-card.red { border-top-color: var(--danger); }
+    .kpi-label { font-size: 11.5px; font-weight: 700; color: var(--subtle); text-transform: uppercase; letter-spacing: 0.04em; }
+    .kpi-value { font-size: 26px; font-weight: 800; color: var(--text); margin: 3px 0 2px; letter-spacing: -0.02em; }
+    .kpi-sub { font-size: 12px; color: var(--muted); }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .badge-blue { background: var(--primary-soft); color: var(--primary); }
+    .badge-green { background: var(--success-soft); color: var(--success); }
+    .badge-red { background: var(--danger-soft); color: var(--danger); }
+    .badge-amber { background: var(--warning-soft); color: var(--warning); }
+    .badge-purple { background: var(--purple-soft); color: var(--purple); }
+    .badge-gray { background: var(--surface-2); color: var(--muted); }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      padding: 9px 15px;
+      border-radius: 9px;
+      border: 1px solid transparent;
+      font-family: inherit;
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.14s;
+    }
+    .btn:disabled { opacity: 0.48; cursor: not-allowed; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
+    .btn-success { background: var(--success); color: #fff; }
+    .btn-success:hover:not(:disabled) { background: #15803d; }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-danger:hover:not(:disabled) { background: #b91c1c; }
+    .btn-purple { background: var(--purple); color: #fff; }
+    .btn-purple:hover:not(:disabled) { background: #6d28d9; }
+    .btn-outline { background: var(--surface); border-color: var(--border); color: var(--text); }
+    .btn-outline:hover:not(:disabled) { background: var(--surface-2); }
+    .btn-sm { padding: 6px 11px; font-size: 12.5px; }
+
+    .input, .select {
+      padding: 8px 11px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-family: inherit;
+      font-size: 13.5px;
+      background: var(--surface);
+      color: var(--text);
+    }
+    .input:focus, .select:focus { outline: 2px solid rgba(37, 99, 235, 0.25); border-color: var(--primary); }
+
+    /* Pipeline diagram */
+    .pipeline {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 10px;
+      margin-top: 8px;
+    }
+    .pipe-step {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 13px;
+    }
+    .pipe-step .step-tag { font-size: 11px; font-weight: 800; color: var(--primary); text-transform: uppercase; }
+    .pipe-step h4 { margin: 4px 0 4px; font-size: 13.5px; }
+    .pipe-step p { margin: 0; font-size: 12px; color: var(--muted); }
+
+    /* Tables */
+    .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th {
+      background: var(--surface-2);
+      color: var(--muted);
+      font-weight: 700;
+      text-align: left;
+      padding: 9px 11px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    td {
+      padding: 8px 11px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+    tr:last-child td { border-bottom: 0; }
+    tbody tr:hover { background: #f8fafc; }
+    .num { font-variant-numeric: tabular-nums; text-align: right; }
+    .mono { font-family: var(--mono); font-size: 12px; }
+
+    /* Progress bars */
+    .progress-track {
+      width: 100%;
+      height: 11px;
+      background: var(--surface-2);
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+    .progress-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #2563eb, #3b82f6);
+      border-radius: 999px;
+      transition: width 0.25s ease;
+    }
+    .progress-fill.green { background: linear-gradient(90deg, #16a34a, #22c55e); }
+    .progress-fill.purple { background: linear-gradient(90deg, #7c3aed, #a78bfa); }
+    .progress-fill.amber { background: linear-gradient(90deg, #d97706, #f59e0b); }
+
+    /* Pure-CSS bar charts */
+    .bar-chart-v {
+      display: flex;
+      align-items: flex-end;
+      gap: 4px;
+      height: 170px;
+      padding: 12px 6px 24px;
+      background: var(--surface-2);
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      overflow-x: auto;
+    }
+    .vbar-col {
+      flex: 1;
+      min-width: 14px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      height: 100%;
+      position: relative;
+    }
+    .vbar {
+      width: 100%;
+      max-width: 24px;
+      border-radius: 4px 4px 0 0;
+      background: linear-gradient(180deg, #3b82f6, #1d4ed8);
+      transition: opacity 0.15s;
+    }
+    .vbar.purple { background: linear-gradient(180deg, #8b5cf6, #6d28d9); }
+    .vbar:hover { opacity: 0.78; }
+    .vbar-lbl {
+      position: absolute;
+      bottom: -20px;
+      font-size: 9.5px;
+      color: var(--subtle);
+      white-space: nowrap;
+    }
+
+    .hbar-row {
+      display: grid;
+      grid-template-columns: 160px 1fr 90px;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 8px;
+      font-size: 12.5px;
+    }
+    .hbar-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .hbar-val { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); font-weight: 600; }
+
+    /* 24-Partition Live Grid */
+    .part-grid {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .part-tile {
+      border: 1.5px solid var(--border);
+      border-radius: 9px;
+      padding: 8px 9px;
+      background: var(--surface);
+      font-size: 11.5px;
+      transition: all 0.2s;
+      cursor: pointer;
+    }
+    .part-tile:hover { transform: translateY(-1px); box-shadow: 0 3px 10px rgba(15, 23, 42, 0.08); }
+    .part-tile.w1 { border-color: #3b82f6; background: #eff6ff; }
+    .part-tile.w2 { border-color: #16a34a; background: #f0fdf4; }
+    .part-tile.w3 { border-color: #7c3aed; background: #f5f3ff; }
+    .part-tile.running { box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.45); border-color: #d97706; }
+    .part-tile.reassigned { border-style: dashed; border-width: 2px; }
+    .part-head { display: flex; justify-content: space-between; align-items: center; font-weight: 800; }
+    .part-sub { font-size: 10.5px; color: var(--muted); margin-top: 2px; }
+
+    /* Live worker cards & terminal */
+    .worker-card {
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      padding: 13px;
+      background: var(--surface);
+    }
+    .worker-card.alive { border-color: #86efac; background: #f0fdf4; }
+    .worker-card.dead { border-color: #fca5a5; background: #fef2f2; }
+    .worker-card h4 { margin: 0 0 5px; font-size: 14.5px; display: flex; justify-content: space-between; align-items: center; }
+
+    .log-box {
+      background: #0b1120;
+      color: #e2e8f0;
+      font-family: var(--mono);
+      font-size: 12px;
+      border-radius: 10px;
+      padding: 13px;
+      height: 230px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      line-height: 1.48;
+    }
+    .log-box .err { color: #fca5a5; font-weight: 700; }
+    .log-box .ok { color: #86efac; font-weight: 700; }
+
+    .fig-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+    }
+    .fig-card img { width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--border); display: block; }
+    .fig-card figcaption { margin-top: 8px; font-size: 12.5px; color: var(--muted); }
+
+    .code-box {
+      position: relative;
+      background: #0f172a;
+      color: #e2e8f0;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      padding: 13px 15px;
+      border-radius: 9px;
+      overflow-x: auto;
+      margin: 8px 0 0;
+    }
+    .copy-btn {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      background: rgba(255, 255, 255, 0.14);
+      color: #fff;
+      border: 0;
+      border-radius: 6px;
+      padding: 4px 9px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .copy-btn:hover { background: rgba(255, 255, 255, 0.26); }
+
+    details.viva-item {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface);
+      padding: 11px 15px;
+    }
+    details.viva-item[open] { border-color: #93c5fd; background: #f8fbff; }
+    details.viva-item summary {
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 13.5px;
+      list-style: none;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+    details.viva-item summary::-webkit-details-marker { display: none; }
+    .viva-ans { margin: 9px 0 0; padding-top: 9px; border-top: 1px solid var(--border); font-size: 13px; color: var(--muted); }
+
+    .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px; }
+    .subtabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+    .subtab {
+      padding: 7px 14px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .subtab.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+
+    .callout {
+      padding: 12px 15px;
+      border-radius: 10px;
+      border: 1px solid #bfdbfe;
+      background: var(--primary-soft);
+      font-size: 13px;
+      color: #1e3a8a;
+    }
+    .callout.green { border-color: #bbf7d0; background: var(--success-soft); color: #14532d; }
+    .callout.amber { border-color: #fde68a; background: var(--warning-soft); color: #78350f; }
+
+    .prod-pill {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .prod-pill strong { font-size: 13px; color: var(--text); }
+    .prod-pill small { font-size: 11.5px; color: var(--subtle); }
+
+    @media (max-width: 1100px) {
+      .part-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    }
+    @media (max-width: 960px) {
+      .app-shell { grid-template-columns: 1fr; }
+      .sidebar { position: static; height: auto; }
+      .grid-4, .grid-3, .grid-2, .pipeline { grid-template-columns: 1fr; }
+      .part-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .main { padding: 18px 16px 40px; }
+    }
+  </style>
 </head>
 <body>
-<div class="layout">
-  <aside class="sidebar">
-    <div class="brand">
-      <h1>CoBuy <span class="brand-pill">CS-426</span></h1>
-      <p>Parallel &amp; Distributed Market Basket Analytics</p>
-    </div>
-    <nav class="nav-list" aria-label="Dashboard pages">
-      <button class="nav-btn" data-page="overview" aria-current="page"><span class="nav-num">1</span> Overview</button>
-      <button class="nav-btn" data-page="cluster"><span class="nav-num">2</span> Live Cluster &amp; Fault Demo</button>
-      <button class="nav-btn" data-page="rules"><span class="nav-num">3</span> Shopping Rules Explorer</button>
-      <button class="nav-btn" data-page="part2"><span class="nav-num">4</span> Parallel Speedup (Part 2)</button>
-      <button class="nav-btn" data-page="part3"><span class="nav-num">5</span> Distributed &amp; Extensions</button>
-      <button class="nav-btn" data-page="viva"><span class="nav-num">6</span> 3-Laptop Setup &amp; Viva</button>
-    </nav>
-    <div class="sidebar-footer">
-      <div><strong>Air University Multan</strong></div>
-      <div>Abubakar (233534) &bull; Master</div>
-      <div>Ahmad (233566) &bull; Worker 2</div>
-      <div>Umer (233538) &bull; Worker 3</div>
-    </div>
-  </aside>
-
-  <main class="content">
-    <!-- ==================== PAGE 1: OVERVIEW ==================== -->
-    <section id="page-overview" class="page active">
-      <div class="page-header">
-        <h2>Welcome to CoBuy — Project Overview</h2>
-        <div class="page-guide">
-          <strong>What does CoBuy do?</strong> Imagine an online store with <strong>42.4 million clicks</strong>. CoBuy finds which products customers look at together (like <em>smartphones + headphones</em> or <em>shoes + sneakers</em>) by splitting the heavy counting across <strong>8 OpenMP threads inside each laptop</strong> and <strong>3 laptops over Wi-Fi</strong> — and still gets the 100% exact answer even if one laptop crashes mid-run.
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="Primary Navigation">
+      <div class="brand">
+        <div class="brand-badge">CB</div>
+        <div>
+          <h1>CoBuy</h1>
+          <p>CS-426 PDC · 42.4M Retail Events</p>
         </div>
       </div>
 
-      <div class="grid-kpi">
-        <div class="kpi"><div class="kpi-label">Real Retail Events</div><div class="kpi-val">42.45 M</div><div class="kpi-sub">5.28 GB REES46 Oct 2019</div></div>
-        <div class="kpi"><div class="kpi-label">Shopping Baskets</div><div class="kpi-val">9.24 M</div><div class="kpi-sub">Max 868 items in 1 basket</div></div>
-        <div class="kpi"><div class="kpi-label">Apriori Pruning</div><div class="kpi-val">99.93%</div><div class="kpi-sub">13.91B &rarr; 10.35M pairs</div></div>
-        <div class="kpi"><div class="kpi-label">OpenMP Speedup</div><div class="kpi-val">5.67x</div><div class="kpi-sub">1T (6.30s) &rarr; 8T (1.11s)</div></div>
-        <div class="kpi"><div class="kpi-label">Network Traffic</div><div class="kpi-val">3.84 MB</div><div class="kpi-sub">Across all 48 SON tasks</div></div>
-        <div class="kpi"><div class="kpi-label">Exactness Check</div><div class="kpi-val" style="color:#16a34a">100%</div><div class="kpi-sub">Max diff = 0.00e+00</div></div>
-      </div>
+      <div class="nav-section">Explore &amp; Run Live</div>
+      <nav class="nav-list" id="nav-list">
+        <button class="nav-btn" data-page="overview" aria-current="page">
+          <span class="nav-num">1</span> Overview &amp; Pipeline
+        </button>
+        <button class="nav-btn" data-page="dataset">
+          <span class="nav-num">2</span> Dataset &amp; 9 Columns
+        </button>
+        <button class="nav-btn" data-page="lab">
+          <span class="nav-num">3</span> Run: Seq vs Parallel
+        </button>
+        <button class="nav-btn" data-page="cluster">
+          <span class="nav-num">4</span> Live 3-Node Cluster
+        </button>
+        <button class="nav-btn" data-page="rules">
+          <span class="nav-num">5</span> Shopping Rules
+        </button>
+        <button class="nav-btn" data-page="benchmarks">
+          <span class="nav-num">6</span> Benchmarks (P2 &amp; P3)
+        </button>
+        <button class="nav-btn" data-page="viva">
+          <span class="nav-num">7</span> Hotspot &amp; Viva Prep
+        </button>
+      </nav>
 
-      <div class="card">
-        <h3>How CoBuy Works in 4 Simple Steps</h3>
-        <p class="card-sub">Every part of the course — Parallel, Distributed, Computing, and Fault Tolerance — works together cleanly:</p>
-        <div class="flow-grid">
-          <div class="flow-step"><strong>Step 1: Split Once (24 Partitions)</strong><span>5.28 GB CSV is streamed into 24 compact binary files (176.5 MB total) by hashing <code>user_session mod 24</code>.</span></div>
-          <div class="flow-step"><strong>Step 2: Parallel Inside Each Laptop</strong><span>C++17 OpenMP runs 8 real threads (no Python GIL) with private count tables and <code>dynamic(1024)</code> scheduling.</span></div>
-          <div class="flow-step"><strong>Step 3: Distributed Across 3 Laptops</strong><span>Two-pass SON over TCP port 5000: Pass 1 finds local candidates, Pass 2 counts them globally with 100% accuracy.</span></div>
-          <div class="flow-step"><strong>Step 4: Survive Any Laptop Crash</strong><span>Heartbeats every 2 s detect crashes within 6 s and reassign unfinished tasks automatically — zero lost work.</span></div>
-        </div>
+      <div class="sidebar-footer">
+        <strong>Three-Laptop Cluster (14 Cores)</strong>
+        Master: Abubakar (233534 · 4C/8T)<br />
+        Worker 2: Ahmad (233566 · 6C/12T)<br />
+        Worker 3: Umer (233538 · 4C/8T)<br />
+        <span style="display:block;margin-top:6px;color:#60a5fa;">Air University Multan · Sir Kashif</span>
       </div>
+    </aside>
 
-      <div class="card">
-        <h3>Our Three-Laptop Commodity Cluster (14 Physical Cores Total)</h3>
-        <p class="card-sub">All three laptops run Windows 11 with different CPU speeds — our dynamic 24-task queue automatically gives faster laptops more partitions.</p>
-        <div class="laptop-grid">
-          <div class="laptop-card master">
-            <span class="badge badge-blue">Master + Worker 1</span>
-            <h4 style="margin:8px 0 4px 0">Abubakar (233534)</h4>
-            <div style="font-size:0.86rem; color:#475569">Intel Core i5-1145G7 &bull; <strong>4 Cores / 8 Threads</strong> &bull; 16 GB RAM &bull; Win 11 Pro<br>Owns: C++ OpenMP kernel, scheduling, race/false-sharing, GUI</div>
+    <main class="main">
+      <!-- ==================== PAGE 1: OVERVIEW ==================== -->
+      <section class="page active" id="page-overview">
+        <div class="page-header">
+          <div>
+            <h2>CoBuy — Scalable &amp; Fault-Tolerant Retail Analytics</h2>
+            <p>
+              End-to-end Market Basket Analysis over <strong>42,448,764 real October 2019 e-commerce events (5.28 GB, all 9 columns)</strong>.
+              Compare <strong>Sequential</strong>, <strong>C++ OpenMP Parallel</strong>, and <strong>3-Laptop Distributed SON</strong> live from your browser.
+            </p>
           </div>
-          <div class="laptop-card worker">
-            <span class="badge badge-green">Worker 2 (Fastest CPU)</span>
-            <h4 style="margin:8px 0 4px 0">Muhammad Ahmad Ijaz (233566)</h4>
-            <div style="font-size:0.86rem; color:#475569">MECHREVO AMD Ryzen 5 7430U &bull; <strong>6 Cores / 12 Threads</strong> &bull; 16 GB RAM &bull; Win 11<br>Owns: Preprocessor, baseline, correctness tests, scaling &amp; extensions</div>
-          </div>
-          <div class="laptop-card worker">
-            <span class="badge badge-amber">Worker 3</span>
-            <h4 style="margin:8px 0 4px 0">Muhammad Umer (233538)</h4>
-            <div style="font-size:0.86rem; color:#475569">Dell Latitude 7400 Intel i7 8th Gen &bull; <strong>4 Cores / 8 Threads</strong> &bull; 16 GB RAM &bull; Win 11 Pro<br>Owns: TCP protocol, Master/Worker cluster, heartbeats, fault demo</div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- ==================== PAGE 2: LIVE CLUSTER & FAULT DEMO ==================== -->
-    <section id="page-cluster" class="page">
-      <div class="page-header">
-        <h2>Live Cluster Runner &amp; Fault-Tolerance Demo</h2>
-        <div class="page-guide">
-          <strong>Try it live in 2 clicks!</strong> (1) Click <strong>Start SON Cluster</strong> to mine all 9.24 million baskets across 3 workers over real TCP sockets. (2) While Pass 1 is running, click the red <strong>Simulate Laptop Crash (Kill Worker 3)</strong> button and watch the Master detect the crash, reassign Worker 3's tasks, and still finish with a <strong>100% Exact Match</strong>!
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="controls-bar">
-          <label for="cluster-mode"><strong>Mode:</strong></label>
-          <select id="cluster-mode">
-            <option value="local">Local 3-Worker Demo (127.0.0.1 — works on 1 laptop)</option>
-            <option value="hotspot">3-Laptop Hotspot Master (0.0.0.0:5000 — Ahmad &amp; Umer connect)</option>
-          </select>
-          <label for="cluster-threads"><strong>OpenMP Threads/Worker:</strong></label>
-          <select id="cluster-threads">
-            <option value="2" selected>2 threads</option>
-            <option value="4">4 threads</option>
-            <option value="8">8 threads</option>
-          </select>
-          <button id="btn-start-cluster" class="btn btn-green">Start SON Cluster</button>
-          <button id="btn-kill-w3" class="btn btn-red" disabled>Simulate Laptop Crash (Kill Worker 3)</button>
-          <button id="btn-stop-cluster" class="btn btn-gray" disabled>Stop</button>
-        </div>
-
-        <div style="margin-top:16px">
-          <div class="progress-row">
-            <div class="progress-label"><span>SON Pass 1 — Local Apriori across 24 partitions</span><span id="txt-p1">0 / 24</span></div>
-            <div class="progress-track"><div id="bar-p1" class="progress-fill"></div></div>
-          </div>
-          <div class="progress-row">
-            <div class="progress-label"><span>SON Pass 2 — Exact Global Counting across 24 partitions</span><span id="txt-p2">0 / 24</span></div>
-            <div class="progress-track"><div id="bar-p2" class="progress-fill p2"></div></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-outline" onclick="goPage('dataset')">Explore 9 Columns</button>
+            <button class="btn btn-purple" onclick="goPage('lab')">Run Seq vs Parallel</button>
+            <button class="btn btn-primary" onclick="goPage('cluster')">Launch 3-Node Cluster</button>
           </div>
         </div>
 
-        <div style="display:flex; flex-wrap:wrap; gap:18px; margin-top:10px; font-size:0.9rem; color:#334155">
-          <div><strong>Elapsed:</strong> <span id="stat-elapsed">0.0 s</span></div>
-          <div><strong>Network Traffic:</strong> <span id="stat-traffic">0.00 MB</span></div>
-          <div><strong>Failures Recovered:</strong> <span id="stat-failures">0</span></div>
-          <div><strong>Late Duplicates Ignored:</strong> <span id="stat-dups">0</span></div>
+        <div class="grid-4" style="margin-bottom:16px;">
+          <div class="kpi-card">
+            <div class="kpi-label">Real October Dataset</div>
+            <div class="kpi-value">42.45M</div>
+            <div class="kpi-sub">9 columns · 9.24M baskets · 5.28 GB</div>
+          </div>
+          <div class="kpi-card green">
+            <div class="kpi-label">OpenMP Kernel Speedup</div>
+            <div class="kpi-value">5.67x</div>
+            <div class="kpi-sub">6.30s (1T) &rarr; 1.11s (8T) on 4C/8T</div>
+          </div>
+          <div class="kpi-card purple">
+            <div class="kpi-label">Apriori Pruning</div>
+            <div class="kpi-value">99.93%</div>
+            <div class="kpi-sub">13.91B pairs &rarr; 10.35M exact checks</div>
+          </div>
+          <div class="kpi-card amber">
+            <div class="kpi-label">Fault-Tolerant Exactness</div>
+            <div class="kpi-value">0.00 diff</div>
+            <div class="kpi-sub">6,712 product + 54 category rules</div>
+          </div>
         </div>
 
-        <div id="verify-banner" class="verify-banner"></div>
-      </div>
-
-      <div class="card">
-        <h3>Live Cluster Nodes (Heartbeat Monitor)</h3>
-        <p class="card-sub">Green = Active worker pulling tasks. Red = Crashed worker detected by Master &rarr; its running task is reassigned automatically.</p>
-        <div id="live-workers-grid" class="laptop-grid">
-          <div class="laptop-card"><strong>No active run yet.</strong><br><span style="font-size:0.85rem;color:#64748b">Click "Start SON Cluster" above to watch workers register and pull tasks live.</span></div>
-        </div>
-      </div>
-
-      <div class="card">
-        <details open>
-          <summary style="cursor:pointer; font-weight:700">Live Master Event Log (TCP Messages, Barrier &amp; Recovery)</summary>
-          <div id="live-terminal" class="terminal">Ready. Click "Start SON Cluster" to launch Master + Workers over TCP sockets...</div>
-        </details>
-      </div>
-    </section>
-
-    <!-- ==================== PAGE 3: SHOPPING RULES EXPLORER ==================== -->
-    <section id="page-rules" class="page">
-      <div class="page-header">
-        <h2>Shopping Rules Explorer — What Products Go Together?</h2>
-        <div class="page-guide">
-          <strong>Easy Guide:</strong> Each row says <em>"If a customer looks at A, they also look at B."</em> &bull; <strong>Support</strong> = how many sessions had both &bull; <strong>Confidence</strong> = % of A sessions that also viewed B &bull; <strong>Lift &gt; 1</strong> = stronger link than random chance (e.g., Lift <strong>11.90</strong> means 11.9x more likely!).
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="controls-bar" style="margin-bottom:14px">
-          <select id="rule-type">
-            <option value="category" selected>Readable Category Rules (54 cross-category rules)</option>
-            <option value="product">Exact Product-ID Rules (6,712 product pairs)</option>
-          </select>
-          <input type="search" id="rule-search" placeholder="Search e.g. shoes, smartphone, audio, 1004856..." style="min-width:290px">
-          <select id="rule-lift">
-            <option value="0">All Lift values</option>
-            <option value="1">Lift &ge; 1.0 (Positive link)</option>
-            <option value="5">Lift &ge; 5.0 (Very strong link)</option>
-          </select>
-          <span id="rule-meta" style="margin-left:auto; font-size:0.86rem; color:#475569"></span>
+        <div class="card" style="margin-bottom:16px;">
+          <h3>How CoBuy Processes Your 2019-Oct.csv Dataset Step by Step</h3>
+          <p class="desc">Every single stage below is live and interactive across the 7 pages on the left.</p>
+          <div class="pipeline">
+            <div class="pipe-step">
+              <span class="step-tag">Step 1 · Raw Data</span>
+              <h4>9-Column CSV (5.28 GB)</h4>
+              <p>Streams <code>event_time</code>, <code>event_type</code>, <code>product_id</code>, <code>category</code>, <code>brand</code>, <code>price</code>, <code>user_id</code>, <code>user_session</code>.</p>
+            </div>
+            <div class="pipe-step">
+              <span class="step-tag">Step 2 · Partitioning</span>
+              <h4>24 Balanced Shards</h4>
+              <p><code>blake2b(user_session) % 24</code> packs 9.24M baskets into 24 binary <code>.npz</code> files (176.5 MB total).</p>
+            </div>
+            <div class="pipe-step">
+              <span class="step-tag">Step 3 · Sequential</span>
+              <h4>1-Core Baseline</h4>
+              <p>Runs single-threaded Apriori on binary partitions (75.9s full) to establish exact reference answers.</p>
+            </div>
+            <div class="pipe-step">
+              <span class="step-tag">Step 4 · Parallel</span>
+              <h4>C++ OpenMP Kernel</h4>
+              <p>8 threads inside each laptop with private triangular tables, <code>alignas(64)</code> padding, and dynamic scheduling.</p>
+            </div>
+            <div class="pipe-step">
+              <span class="step-tag">Step 5 · Distributed</span>
+              <h4>3-Laptop TCP SON</h4>
+              <p>Master assigns 24 partitions dynamically; if a laptop crashes, heartbeats detect &amp; reassign tasks live.</p>
+            </div>
+          </div>
         </div>
 
-        <div class="table-wrap" role="region" tabindex="0" aria-label="Association rules table">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">If Customer Views (A)</th>
-                <th scope="col">They Also View (B)</th>
-                <th scope="col">Support (Sessions)</th>
-                <th scope="col">Confidence</th>
-                <th scope="col">Lift</th>
-              </tr>
-            </thead>
-            <tbody id="rules-tbody"></tbody>
-          </table>
+        <div class="grid-2">
+          <div class="card">
+            <h3>What You Can Do Right Now</h3>
+            <div class="stack" style="gap:10px;margin-top:8px;">
+              <div class="callout"><strong>Page 2 — Dataset &amp; 9 Columns:</strong> Inspect actual October rows, daily/hourly traffic from <code>event_time</code>, <code>view/cart/purchase</code> funnel, top brands, prices, revenue, and how every one of the 9 columns is used.</div>
+              <div class="callout green"><strong>Page 3 — Run Sequential vs Parallel:</strong> Pick 4, 8, 12, or 24 partitions and click <em>Run Sequential</em> vs <em>Run OpenMP C++ (1/2/4/8 threads)</em> live to see per-thread CPU work bars and real speedup.</div>
+              <div class="callout amber"><strong>Page 4 — Live 3-Node Cluster:</strong> Watch all <strong>24 dataset partitions (P00&ndash;P23)</strong> get distributed across Abubakar, Ahmad, and Umer, kill Worker 3 mid-run, and see exact recovery.</div>
+            </div>
+          </div>
+          <div class="card">
+            <h3>Team Roles &amp; Three-Laptop Cluster (14 Physical Cores)</h3>
+            <p class="desc">All three laptops run Windows 11 (64-bit) with 16 GB RAM over Wi-Fi Hotspot (TCP port 5000).</p>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Member</th><th>Role</th><th>CPU &amp; Cores</th><th>Owns</th></tr></thead>
+                <tbody>
+                  <tr><td><strong>Abubakar</strong><br/><span class="mono">233534</span></td><td><span class="badge badge-blue">Master + W1</span></td><td>Intel i5-1145G7<br/>4C / 8T</td><td>OpenMP C++ kernel, Scheduling, Race/False-Sharing, Web UI</td></tr>
+                  <tr><td><strong>Ahmad Ijaz</strong><br/><span class="mono">233566</span></td><td><span class="badge badge-green">Worker 2</span></td><td>Ryzen 5 7430U<br/>6C / 12T</td><td>24-Partition Preprocessing, Baseline, Exactness, Scaling, PCY</td></tr>
+                  <tr><td><strong>M. Umer</strong><br/><span class="mono">233538</span></td><td><span class="badge badge-purple">Worker 3</span></td><td>Intel i7 8th Gen<br/>4C / 8T</td><td>TCP Protocol, Master/Worker, Heartbeats, Checkpoints, Fault Demo</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
         </div>
-      </div>
-    </section>
+      </section>
 
-    <!-- ==================== PAGE 4: PART 2 SHARED MEMORY ==================== -->
-    <section id="page-part2" class="page">
-      <div class="page-header">
-        <h2>Part 2 — Shared-Memory Speedup, Scheduling &amp; Bug Fixes</h2>
-        <div class="page-guide">
-          <strong>What is shown here?</strong> All real measurements from Abubakar's laptop (Intel i5-1145G7, <strong>4 physical cores / 8 threads</strong>, median of 5 runs) proving our C++ OpenMP speedup, why <code>dynamic(1024)</code> beats <code>static</code> under skew, and how we fixed both <strong>Race Conditions</strong> and <strong>False Sharing</strong>.
+      <!-- ==================== PAGE 2: DATASET & 9 COLUMNS ==================== -->
+      <section class="page" id="page-dataset">
+        <div class="page-header">
+          <div>
+            <h2>REES46 October 2019 Dataset — All 9 Columns Utilization</h2>
+            <p>Real statistics computed directly by streaming all <strong>42,448,764 rows</strong> of <code>2019-Oct.csv</code> (5.28 GB), plus live raw row browsing and 24-partition breakdown.</p>
+          </div>
+          <span class="badge badge-green" id="ds-meta-badge">Loading 2019-Oct.csv profile...</span>
         </div>
-      </div>
 
-      <div class="card">
-        <h3>1. Thread Scaling (1, 2, 4, 8 Threads — Median of 5 Runs)</h3>
-        <p class="card-sub">Kernel reaches <strong>3.82x</strong> on 4 physical cores (95.6% efficiency) and <strong>5.67x</strong> on 8 threads (SMT hides DRAM latency on the 39.5 MB table). 20/20 repeated runs matched the baseline identically.</p>
-        <div class="table-wrap"><table id="tbl-threads"></table></div>
-        <img class="chart-img" src="/figures/fig1_thread_scaling.png" alt="OpenMP Thread Scaling Chart">
-      </div>
+        <!-- Funnel & Headline Metrics -->
+        <div class="grid-4" id="ds-kpis" style="margin-bottom:16px;"></div>
 
-      <div class="card">
-        <h3>2. Scheduling Comparison (static vs. dynamic vs. guided)</h3>
-        <p class="card-sub">When heavy baskets cluster together, <code>static</code> collapses to <strong>6.52x imbalance (0.838 s)</strong>. <code>dynamic(1024)</code> restores <strong>1.095x balance</strong> and runs <strong>2.59x faster (0.323 s)</strong>.</p>
-        <div class="table-wrap"><table id="tbl-sched"></table></div>
-        <img class="chart-img" src="/figures/fig2_scheduling_comparison.png" alt="OpenMP Scheduling Chart">
-      </div>
-
-      <div class="card">
-        <h3>3. Race Condition vs. False Sharing (Two Different Problems, Fixed Separately)</h3>
-        <p class="card-sub"><strong>Race condition (correctness bug):</strong> unguarded shared table lost <strong>5,502–6,659 updates/run</strong> &rarr; fixed to <strong>0 errors</strong> via private tables + reduction. <strong>False sharing (performance bug):</strong> contiguous <code>stats[tid]</code> bounced one 64-byte cache line &rarr; <code>alignas(64)</code> gave <strong>2.16x speedup</strong> with 100% exact counts.</p>
-        <div class="table-wrap"><table id="tbl-fs"></table></div>
-        <img class="chart-img" src="/figures/fig3_false_sharing_fix.png" alt="False Sharing Before vs After Chart">
-      </div>
-    </section>
-
-    <!-- ==================== PAGE 5: PART 3 DISTRIBUTED & EXTENSIONS ==================== -->
-    <section id="page-part3" class="page">
-      <div class="page-header">
-        <h2>Part 3 — Fault Tolerance, Cluster Scaling &amp; Complexity Extensions</h2>
-        <div class="page-guide">
-          <strong>What is shown here?</strong> Proof that CoBuy survives 5 real failure scenarios with <strong>0.00e+00 error</strong>, strong &amp; weak TCP SON scaling, and our 3 high-complexity extensions (PCY filter, Category-level rules, and Basket-cap skew analysis).
+        <!-- All 9 Columns Utilization Matrix -->
+        <div class="card" style="margin-bottom:16px;">
+          <h3>All 9 Columns of <code>2019-Oct.csv</code> — Exact Coverage &amp; Utilization in CoBuy</h3>
+          <p class="desc">Every single column in the October dataset has a dedicated analytical or systems role in our pipeline.</p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Column Name</th>
+                  <th>Type</th>
+                  <th class="num">Non-Null Rows</th>
+                  <th class="num">Present %</th>
+                  <th>Role in CoBuy</th>
+                  <th>Exact Utilization</th>
+                </tr>
+              </thead>
+              <tbody id="tbl-9cols"></tbody>
+            </table>
+          </div>
         </div>
-      </div>
 
-      <div class="card">
-        <h3>1. Live Fault-Tolerance Verification (5 Real Scenarios — All 100% Exact)</h3>
-        <p class="card-sub">Total network traffic across 42.4M rows is only <strong>3.84 MB</strong>. Late duplicate results after timeout are safely ignored (<code>dups_ignored = 1</code>), and Master <code>--resume</code> skips already-completed tasks.</p>
-        <div class="table-wrap"><table id="tbl-ft"></table></div>
-        <img class="chart-img" src="/figures/fig4_fault_tolerance.png" alt="Fault Tolerance Recovery Chart">
-      </div>
-
-      <div class="card">
-        <h3>2. TCP SON Strong &amp; Weak Scaling (Local Loopback Verification)</h3>
-        <p class="card-sub">Strong scaling achieves <strong>2.22x</strong> on 3 worker processes on 1 host; weak scaling stays at <strong>+22.9% growth</strong> (within our &le;30% Part 1 target T5).</p>
-        <div class="two-col">
-          <div class="table-wrap"><table id="tbl-strong"></table></div>
-          <div class="table-wrap"><table id="tbl-weak"></table></div>
+        <!-- Event Time Charts: 31-Day Daily & 24-Hour Peak -->
+        <div class="grid-2" style="margin-bottom:16px;">
+          <div class="card">
+            <h3>Daily Activity Across October 2019 (<code>event_time</code>)</h3>
+            <p class="desc">Hover any bar to inspect exact daily views, carts, purchases, and USD revenue (Oct 1 &ndash; Oct 31).</p>
+            <div class="bar-chart-v" id="chart-daily"></div>
+          </div>
+          <div class="card">
+            <h3>24-Hour Shopping Peaks UTC (<code>event_time</code>)</h3>
+            <p class="desc">Shows when shoppers browse and purchase most heavily across the 24 hours of a day.</p>
+            <div class="bar-chart-v" id="chart-hourly"></div>
+          </div>
         </div>
-        <img class="chart-img" src="/figures/fig6_cluster_scaling.png" alt="Strong and Weak Scaling Chart">
-      </div>
 
-      <div class="card">
-        <h3>3. Complexity Extensions — PCY Hash-Bucket Filter &amp; Basket-Cap Trade-Off</h3>
-        <p class="card-sub">PCY (2M buckets = 7.6 MB, 5.2x smaller than dense 39.5 MB table) prunes <strong>31.04%</strong> of pair updates with 100% exactness. Capping giant baskets at 50 saves 11.6% time with 99.37% recall, while cap=20 drops recall to 91.0%.</p>
-        <div class="two-col">
-          <div class="table-wrap"><table id="tbl-pcy"></table></div>
-          <div class="table-wrap"><table id="tbl-cap"></table></div>
+        <!-- Brand & Category Analytics -->
+        <div class="grid-2" style="margin-bottom:16px;">
+          <div class="card">
+            <h3>Top 12 Brands by Activity &amp; Revenue (<code>brand</code> + <code>price</code>)</h3>
+            <p class="desc">Real brand distribution across all 42.4M October events.</p>
+            <div id="chart-brands"></div>
+          </div>
+          <div class="card">
+            <h3>Top 12 Categories by Activity &amp; Revenue (<code>category_code</code> + <code>price</code>)</h3>
+            <p class="desc">Product categories used to build cross-category basket rules.</p>
+            <div id="chart-cats"></div>
+          </div>
         </div>
-        <img class="chart-img" src="/figures/fig5_extensions_pcy_cap.png" alt="PCY and Basket Cap Chart">
-      </div>
-    </section>
 
-    <!-- ==================== PAGE 6: 3-LAPTOP SETUP & VIVA ==================== -->
-    <section id="page-viva" class="page">
-      <div class="page-header">
-        <h2>3-Laptop Hotspot Setup &amp; 45 Interactive Viva Flashcards</h2>
-        <div class="page-guide">
-          <strong>Ready for Demo &amp; Viva:</strong> Copy the exact commands below to connect Abubakar, Ahmad, and Umer over a Mobile Hotspot, then click any viva question to practice short, honest answers for your individual defence.
+        <!-- Price Tiers + Top Purchased Products -->
+        <div class="grid-2" style="margin-bottom:16px;">
+          <div class="card">
+            <h3>Price Tier Distribution (<code>price</code>)</h3>
+            <p class="desc">Breakdown of all 42.45M events by item price range in USD.</p>
+            <div id="chart-price"></div>
+          </div>
+          <div class="card">
+            <h3>Top 10 Most Purchased Products in October 2019</h3>
+            <p class="desc">Combines <code>product_id</code>, <code>brand</code>, <code>category_code</code>, <code>price</code>, and <code>event_type</code>.</p>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Product</th><th>Category</th><th class="num">Price</th><th class="num">Purchases</th><th class="num">Revenue</th></tr></thead>
+                <tbody id="tbl-top-products"></tbody>
+              </table>
+            </div>
+          </div>
         </div>
-      </div>
 
-      <div class="card">
-        <h3>Copy-Paste Commands for the 3-Laptop Hotspot Run</h3>
-        <p class="card-sub">Detected Master IPv4 on this laptop: <strong id="master-ip-label">127.0.0.1</strong> (connect all 3 laptops to the same hotspot &amp; allow TCP port 5000 in Windows Firewall).</p>
-        <div id="hotspot-cmds"></div>
-      </div>
-
-      <div class="card">
-        <h3>Individual Viva Preparation (45 Questions — Click Any Question to Reveal Answer)</h3>
-        <div class="controls-bar" style="margin-bottom:12px">
-          <select id="viva-owner">
-            <option value="ALL">All 3 Members (45 Q&amp;A)</option>
-            <option value="Ahmad">Muhammad Ahmad Ijaz — Data &amp; Scaling (15)</option>
-            <option value="Abubakar">Abubakar — OpenMP &amp; Kernel (15)</option>
-            <option value="Umer">Muhammad Umer — Cluster &amp; Faults (15)</option>
-          </select>
-          <input type="search" id="viva-search" placeholder="Filter viva questions e.g. SON, GIL, false sharing, MPI..." style="min-width:280px">
-          <button id="btn-expand-viva" class="btn btn-outline">Expand / Collapse All</button>
+        <!-- 24 Partitions Breakdown -->
+        <div class="card" style="margin-bottom:16px;">
+          <h3>How <code>user_session</code> Splits the Dataset into 24 Balanced Partitions (<code>P00</code>&ndash;<code>P23</code>)</h3>
+          <p class="desc">Every session hashes via <code>blake2b(user_session) mod 24</code>. Click any partition tile below to filter the live raw rows table to that exact partition!</p>
+          <div class="part-grid" id="ds-part-grid"></div>
         </div>
-        <div id="viva-list"></div>
-      </div>
-    </section>
-  </main>
-</div>
 
-<dialog id="img-modal">
-  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px">
-    <strong id="modal-caption">Chart Preview</strong>
-    <button id="btn-close-modal" class="btn btn-gray" style="padding:5px 12px">Close</button>
+        <!-- Live Raw CSV Event Browser (All 9 Columns) -->
+        <div class="card">
+          <h3>Live Raw Event Browser — Actual Rows from <code>2019-Oct.csv</code> (All 9 Columns + Partition)</h3>
+          <p class="desc">Inspect real October rows with all 9 original fields plus the exact partition shard (<code>P00</code>&ndash;<code>P23</code>) assigned to our cluster workers.</p>
+          <div class="toolbar">
+            <select class="select" id="ev-type">
+              <option value="all">All Event Types (view + cart + purchase)</option>
+              <option value="purchase">purchase only</option>
+              <option value="cart">cart only</option>
+              <option value="view">view only</option>
+            </select>
+            <select class="select" id="ev-part">
+              <option value="">All 24 Partitions</option>
+            </select>
+            <input class="input" id="ev-q" type="search" placeholder="Search brand, category, product_id, user_id..." style="flex:1;min-width:220px;" />
+            <button class="btn btn-primary btn-sm" onclick="loadEvents()">Filter Rows</button>
+            <span class="badge badge-gray" id="ev-count">Loading...</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Partition</th>
+                  <th>event_time</th>
+                  <th>event_type</th>
+                  <th>product_id</th>
+                  <th>category_id</th>
+                  <th>category_code</th>
+                  <th>brand</th>
+                  <th class="num">price</th>
+                  <th>user_id</th>
+                  <th>user_session</th>
+                </tr>
+              </thead>
+              <tbody id="tbl-events"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== PAGE 3: EXECUTION LAB (SEQ VS PARALLEL) ==================== -->
+      <section class="page" id="page-lab">
+        <div class="page-header">
+          <div>
+            <h2>Interactive Execution Lab — Sequential vs. Shared-Memory OpenMP</h2>
+            <p>Run <strong>real single-threaded Sequential Apriori</strong> and <strong>real multi-threaded C++ OpenMP</strong> on the exact same dataset partitions right now, compare execution time, inspect per-thread CPU work balance, and verify identical results.</p>
+          </div>
+          <span class="badge badge-blue" id="lab-status-badge">Ready to run</span>
+        </div>
+
+        <div class="grid-2" style="margin-bottom:16px;">
+          <!-- Control Panel -->
+          <div class="card">
+            <h3>Step 1: Choose Dataset Slice &amp; Execution Engine</h3>
+            <p class="desc">Tip: Start with <strong>4 Partitions (~1.54M baskets)</strong> for a fast 10-second Sequential vs 0.6-second OpenMP live comparison, or pick <strong>All 24 Partitions</strong> for the full October dataset.</p>
+            <div class="stack" style="gap:12px;">
+              <div>
+                <label style="font-size:12px;font-weight:700;color:var(--muted);display:block;margin-bottom:4px;">Dataset Partitions to Process</label>
+                <select class="select" id="lab-parts" style="width:100%;">
+                  <option value="4" selected>4 Partitions (~1.54M baskets · Fast Live Demo)</option>
+                  <option value="8">8 Partitions (~3.08M baskets · Medium)</option>
+                  <option value="12">12 Partitions (~4.62M baskets · Half October)</option>
+                  <option value="24">All 24 Partitions (9.24M baskets · Full October Dataset)</option>
+                </select>
+              </div>
+              <div class="grid-2">
+                <div>
+                  <label style="font-size:12px;font-weight:700;color:var(--muted);display:block;margin-bottom:4px;">OpenMP Thread Count</label>
+                  <select class="select" id="lab-threads" style="width:100%;">
+                    <option value="1">1 Thread (Single Core)</option>
+                    <option value="2">2 Threads</option>
+                    <option value="4">4 Threads (All Physical Cores)</option>
+                    <option value="8" selected>8 Threads (All Logical Threads)</option>
+                  </select>
+                </div>
+                <div>
+                  <label style="font-size:12px;font-weight:700;color:var(--muted);display:block;margin-bottom:4px;">OpenMP Scheduling Strategy</label>
+                  <select class="select" id="lab-sched" style="width:100%;">
+                    <option value="static">schedule(static)</option>
+                    <option value="dynamic" selected>schedule(dynamic, 1024)</option>
+                    <option value="guided">schedule(guided)</option>
+                  </select>
+                </div>
+              </div>
+              <div style="display:flex;gap:10px;flex-wrap:wrap;padding-top:4px;">
+                <button class="btn btn-outline" id="btn-run-seq" onclick="runLab('sequential')">Run Sequential (1 Thread)</button>
+                <button class="btn btn-primary" id="btn-run-omp" onclick="runLab('openmp')">Run OpenMP C++ Parallel</button>
+              </div>
+            </div>
+
+            <div style="margin-top:16px;">
+              <div style="display:flex;justify-content:space-between;font-size:12.5px;font-weight:600;margin-bottom:5px;">
+                <span id="lab-stage">Idle — pick an engine above to run live on real binary partitions</span>
+                <span id="lab-pct">0%</span>
+              </div>
+              <div class="progress-track"><div class="progress-fill" id="lab-bar" style="width:0%"></div></div>
+            </div>
+          </div>
+
+          <!-- Per-Thread CPU Workload Visualizer -->
+          <div class="card">
+            <h3>Live Per-Thread CPU Workload Distribution</h3>
+            <p class="desc">Shows the exact number of product-pair updates executed by each CPU thread during the last run (proving load balance across cores).</p>
+            <div id="lab-thread-bars" style="margin-top:8px;">
+              <div class="callout">Click <strong>Run OpenMP C++ Parallel</strong> or <strong>Run Sequential</strong> on the left to watch real per-thread workload bars appear here.</div>
+            </div>
+            <div id="lab-exact-box" style="margin-top:12px;"></div>
+          </div>
+        </div>
+
+        <!-- Run History Comparison -->
+        <div class="card" style="margin-bottom:16px;">
+          <h3>Live Side-by-Side Comparison History (Sequential vs. OpenMP Parallel)</h3>
+          <p class="desc">Every run is timed live on your CPU — compare Sequential (1T) against OpenMP 1T / 2T / 4T / 8T on the same partition slice.</p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Engine</th>
+                  <th class="num">Partitions</th>
+                  <th class="num">Baskets</th>
+                  <th class="num">Load (s)</th>
+                  <th class="num">Singles (s)</th>
+                  <th class="num">Pairs (s)</th>
+                  <th class="num">Total (s)</th>
+                  <th class="num">Items / Pairs / Rules</th>
+                  <th>Exactness Check</th>
+                </tr>
+              </thead>
+              <tbody id="tbl-lab-history">
+                <tr><td colspan="9" style="text-align:center;color:var(--subtle);padding:18px;">No live runs yet — click <strong>Run Sequential</strong> then <strong>Run OpenMP C++ Parallel</strong> above to compare them side by side!</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Live Mined Enriched Rules from Last Run -->
+        <div class="card">
+          <h3>Top Live Mined Rules from Last Execution (Enriched with Brand, Category &amp; Price)</h3>
+          <p class="desc">Proves real products from <code>2019-Oct.csv</code> are being mined live by the engine you just ran.</p>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>If Shopper Views</th><th>Also Views</th><th class="num">Support</th><th class="num">Confidence</th><th class="num">Lift</th></tr></thead>
+              <tbody id="tbl-lab-rules">
+                <tr><td colspan="5" style="text-align:center;color:var(--subtle);padding:14px;">Run Sequential or OpenMP above to inspect its top mined rules.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== PAGE 4: LIVE 3-NODE CLUSTER ==================== -->
+      <section class="page" id="page-cluster">
+        <div class="page-header">
+          <div>
+            <h2>Live 3-Node Distributed Cluster &amp; 24-Partition Map</h2>
+            <p>Watch all <strong>24 real dataset partitions (P00&ndash;P23)</strong> get dynamically distributed across <strong>W1 Abubakar</strong>, <strong>W2 Ahmad</strong>, and <strong>W3 Umer</strong> over TCP sockets. Kill Worker 3 mid-run to watch live heartbeat detection &amp; reassignment.</p>
+          </div>
+          <span class="badge badge-gray" id="cl-state-badge">Idle — Ready</span>
+        </div>
+
+        <div class="card" style="margin-bottom:16px;">
+          <div class="toolbar" style="margin-bottom:12px;">
+            <div>
+              <label style="font-size:11.5px;font-weight:700;color:var(--muted);display:block;margin-bottom:3px;">Cluster Mode</label>
+              <select class="select" id="cl-mode">
+                <option value="local">Local 3-Worker Demo (This Laptop: Abubakar + Ahmad + Umer)</option>
+                <option value="hotspot">3-Laptop Wi-Fi Hotspot (Master waits on 0.0.0.0:5000)</option>
+              </select>
+            </div>
+            <div>
+              <label style="font-size:11.5px;font-weight:700;color:var(--muted);display:block;margin-bottom:3px;">OpenMP Threads / Worker</label>
+              <select class="select" id="cl-threads">
+                <option value="2" selected>2 threads (smooth local 3-worker demo)</option>
+                <option value="4">4 threads (recommended on 3 separate laptops)</option>
+                <option value="8">8 threads (max logical threads)</option>
+              </select>
+            </div>
+            <div style="display:flex;gap:8px;align-items:flex-end;margin-top:16px;flex-wrap:wrap;">
+              <button class="btn btn-success" id="btn-start" onclick="startCluster()">Start 3-Node SON Cluster</button>
+              <button class="btn btn-danger" id="btn-kill" onclick="killWorker3()" disabled>Kill Worker 3 (Umer) Live</button>
+              <button class="btn btn-outline" id="btn-stop" onclick="stopCluster()" disabled>Stop</button>
+            </div>
+          </div>
+
+          <div class="grid-2" style="gap:16px;">
+            <div>
+              <div style="display:flex;justify-content:space-between;font-size:12.5px;font-weight:600;margin-bottom:5px;">
+                <span>SON Pass 1 — Local Apriori across 24 Partitions</span>
+                <span id="p1-txt">0 / 24</span>
+              </div>
+              <div class="progress-track"><div class="progress-fill" id="p1-bar" style="width:0%"></div></div>
+            </div>
+            <div>
+              <div style="display:flex;justify-content:space-between;font-size:12.5px;font-weight:600;margin-bottom:5px;">
+                <span>SON Pass 2 — Exact Global Verification (24 Partitions)</span>
+                <span id="p2-txt">0 / 24</span>
+              </div>
+              <div class="progress-track"><div class="progress-fill green" id="p2-bar" style="width:0%"></div></div>
+            </div>
+          </div>
+
+          <div id="cl-verify-banner" style="margin-top:12px;display:none;"></div>
+        </div>
+
+        <!-- LIVE 24-PARTITION ALLOCATION GRID -->
+        <div class="card" style="margin-bottom:16px;">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
+            <div>
+              <h3 style="margin:0;">Live 24-Partition Distribution Across Processors (P00 &ndash; P23)</h3>
+              <p class="desc" style="margin:2px 0 0;">Each tile is one real shard of <code>2019-Oct.csv</code> (~385k baskets, 7.7 MB). Colors show which worker owns it in real time.</p>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <span class="badge badge-blue">W1 Abubakar</span>
+              <span class="badge badge-green">W2 Ahmad</span>
+              <span class="badge badge-purple">W3 Umer</span>
+              <span class="badge badge-amber">Dashed = Reassigned after Crash</span>
+            </div>
+          </div>
+          <div class="part-grid" id="cl-part-grid"></div>
+        </div>
+
+        <!-- 3 Worker Cards + Metrics -->
+        <div class="grid-3" id="worker-cards" style="margin-bottom:16px;">
+          <div class="worker-card"><h4>W1_Abubakar <span class="badge badge-gray">Waiting</span></h4><p style="margin:0;font-size:12.5px;color:var(--muted);">Master + Worker 1 (i5-1145G7 · 4C/8T)</p></div>
+          <div class="worker-card"><h4>W2_Ahmad <span class="badge badge-gray">Waiting</span></h4><p style="margin:0;font-size:12.5px;color:var(--muted);">Worker 2 (Ryzen 5 7430U · 6C/12T)</p></div>
+          <div class="worker-card"><h4>W3_Umer <span class="badge badge-gray">Waiting</span></h4><p style="margin:0;font-size:12.5px;color:var(--muted);">Worker 3 (i7 8th Gen · 4C/8T)</p></div>
+        </div>
+
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:8px;">
+            <h3 style="margin:0;">Live Master &amp; Fault-Recovery Event Stream</h3>
+            <div style="display:flex;gap:12px;font-size:12.5px;color:var(--muted);">
+              <span>Elapsed: <strong id="cl-elapsed">0.0s</strong></span>
+              <span>Traffic: <strong id="cl-traffic">0.00 MB</strong></span>
+              <span>Failures: <strong id="cl-fails">0</strong></span>
+              <span>Dups Ignored: <strong id="cl-dups">0</strong></span>
+            </div>
+          </div>
+          <div class="log-box" id="cl-logs">Click "Start 3-Node SON Cluster" above to watch live TCP task pulling, 24-partition allocation, and fault recovery...</div>
+        </div>
+      </section>
+
+      <!-- ==================== PAGE 5: SHOPPING RULES ==================== -->
+      <section class="page" id="page-rules">
+        <div class="page-header">
+          <div>
+            <h2>Market Basket Rules Explorer (Enriched with Brand, Category &amp; Price)</h2>
+            <p>Browse all <strong>6,712 exact product rules</strong> enriched with real <code>brand</code>, <code>category_code</code>, and <code>price</code> from <code>2019-Oct.csv</code>, plus <strong>54 cross-category rules</strong>.</p>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="toolbar">
+            <div class="subtabs" style="margin:0;">
+              <button class="subtab active" id="tab-prod" onclick="setRuleType('product')">Product Rules (6,712 — Enriched)</button>
+              <button class="subtab" id="tab-cat" onclick="setRuleType('category')">Category Rules (54)</button>
+            </div>
+            <input class="input" id="rule-search" type="search" placeholder="Search brand (apple, samsung, xiaomi), category (smartphone), or product_id..." style="flex:1;min-width:240px;" />
+            <select class="select" id="rule-lift">
+              <option value="0">Any Lift</option>
+              <option value="5">Lift &ge; 5</option>
+              <option value="20">Lift &ge; 20</option>
+              <option value="100">Lift &ge; 100</option>
+            </select>
+            <button class="btn btn-primary btn-sm" onclick="loadRules()">Search</button>
+            <span class="badge badge-blue" id="rule-count">Loading...</span>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>If Customer Views (Antecedent)</th>
+                  <th>Also Views (Consequent)</th>
+                  <th class="num">Support (Baskets)</th>
+                  <th class="num">Confidence</th>
+                  <th class="num">Lift</th>
+                </tr>
+              </thead>
+              <tbody id="rules-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== PAGE 6: BENCHMARKS (PART 2 & 3) ==================== -->
+      <section class="page" id="page-benchmarks">
+        <div class="page-header">
+          <div>
+            <h2>Experimental Benchmarks — Part 2 (Shared-Memory) &amp; Part 3 (Distributed)</h2>
+            <p>All verified 5-run median numbers from our real experiments, complete with matplotlib plots.</p>
+          </div>
+          <div class="subtabs" style="margin:0;">
+            <button class="subtab active" id="btab-p2" onclick="setBenchTab('p2')">Part 2: OpenMP Parallel</button>
+            <button class="subtab" id="btab-p3" onclick="setBenchTab('p3')">Part 3: Distributed &amp; Extensions</button>
+          </div>
+        </div>
+
+        <div id="bench-p2" class="stack">
+          <div class="card">
+            <h3>1. Multi-Threaded OpenMP Scaling (1, 2, 4, 8 Threads — 5-Run Median)</h3>
+            <p class="desc">Measured on Intel Core i5-1145G7 (4 physical cores / 8 logical threads) across all 24 binary partitions (9.24M baskets).</p>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Threads</th><th class="num">Kernel (s)</th><th class="num">Kernel Speedup</th><th class="num">Eff. vs Physical Cores</th><th class="num">End-to-End (s)</th><th class="num">E2E Speedup</th></tr></thead>
+                <tbody id="tbl-threads"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <h3>2. Scheduling Comparison (Static vs Dynamic vs Guided)</h3>
+              <p class="desc">Under clustered basket skew, <code>dynamic(1024)</code> beats <code>static</code> by <strong>2.59x</strong>.</p>
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>Order</th><th>Schedule</th><th class="num">Median (s)</th><th class="num">Imbalance</th></tr></thead>
+                  <tbody id="tbl-sched"></tbody>
+                </table>
+              </div>
+            </div>
+            <div class="card">
+              <h3>3. Race Condition &amp; False Sharing (<code>alignas(64)</code>)</h3>
+              <p class="desc">Two separate concurrency bugs proven with before/after evidence.</p>
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>Threads</th><th class="num">Unpadded (ms)</th><th class="num">Padded (ms)</th><th class="num">Fix Speedup</th></tr></thead>
+                  <tbody id="tbl-fs"></tbody>
+                </table>
+              </div>
+              <div class="callout amber" style="margin-top:10px;"><strong>Race Condition:</strong> Shared table lost <strong>5,502&ndash;6,659</strong> updates/run; private tables + reduction achieved <strong>0 lost updates</strong> in 20/20 runs.</div>
+            </div>
+          </div>
+
+          <div class="grid-3">
+            <figure class="fig-card"><img src="/figures/fig1_thread_scaling.png" alt="Thread Scaling" /><figcaption><strong>Fig 1:</strong> Kernel &amp; End-to-End speedup across 1&ndash;8 threads.</figcaption></figure>
+            <figure class="fig-card"><img src="/figures/fig2_scheduling_comparison.png" alt="Scheduling" /><figcaption><strong>Fig 2:</strong> Static vs Dynamic vs Guided under clustered skew.</figcaption></figure>
+            <figure class="fig-card"><img src="/figures/fig3_false_sharing_fix.png" alt="False Sharing" /><figcaption><strong>Fig 3:</strong> 2.16x speedup from 64-byte cache-line padding.</figcaption></figure>
+          </div>
+        </div>
+
+        <div id="bench-p3" class="stack" style="display:none;">
+          <div class="card">
+            <h3>1. Live Fault-Tolerance Verification (5 Scenarios — All 0.00 Diff)</h3>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Scenario</th><th class="num">Wall (s)</th><th class="num">Overhead</th><th class="num">Detect (s)</th><th class="num">Reassigned</th><th class="num">Traffic (MB)</th><th>Exact Match</th></tr></thead>
+                <tbody id="tbl-ft"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <h3>2. Strong Scaling (Local 1, 2, 3 TCP Workers)</h3>
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>Workers</th><th class="num">Median (s)</th><th class="num">Speedup</th><th class="num">Efficiency</th><th class="num">Karp-Flatt (e)</th><th class="num">Comm %</th></tr></thead>
+                  <tbody id="tbl-strong"></tbody>
+                </table>
+              </div>
+            </div>
+            <div class="card">
+              <h3>3. Weak Scaling (8 / 16 / 24 Partitions)</h3>
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>Workers</th><th class="num">Partitions</th><th class="num">Median (s)</th><th class="num">Time Growth</th><th class="num">Weak Eff.</th></tr></thead>
+                  <tbody id="tbl-weak"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <h3>4. PCY Pass-1 Hash Filter (2M Buckets)</h3>
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>Mode</th><th class="num">Compute (s)</th><th class="num">Bitset MB</th><th class="num">Pruned %</th></tr></thead>
+                  <tbody id="tbl-pcy"></tbody>
+                </table>
+              </div>
+            </div>
+            <div class="card">
+              <h3>5. Basket-Size Cap Skew Trade-off</h3>
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>Cap</th><th class="num">Baskets Capped</th><th class="num">Pairs Found</th><th class="num">Recall %</th><th class="num">Time (s)</th></tr></thead>
+                  <tbody id="tbl-cap"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid-3">
+            <figure class="fig-card"><img src="/figures/fig4_fault_tolerance.png" alt="Fault Tolerance" /><figcaption><strong>Fig 4:</strong> Live recovery overhead across all 5 failure modes.</figcaption></figure>
+            <figure class="fig-card"><img src="/figures/fig5_pcy_and_cap.png" alt="PCY and Cap" /><figcaption><strong>Fig 5:</strong> PCY pruning &amp; basket-cap accuracy vs speed.</figcaption></figure>
+            <figure class="fig-card"><img src="/figures/fig6_cluster_scaling.png" alt="Cluster Scaling" /><figcaption><strong>Fig 6:</strong> Strong &amp; weak scaling on 1&ndash;3 TCP workers.</figcaption></figure>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== PAGE 7: HOTSPOT & VIVA PREP ==================== -->
+      <section class="page" id="page-viva">
+        <div class="page-header">
+          <div>
+            <h2>3-Laptop Hotspot Setup &amp; 45 Viva Flashcards</h2>
+            <p>Copy-paste commands with your real Master IP (<strong id="local-ip-hdr">detecting...</strong>) plus 15 targeted viva Q&amp;As per team member.</p>
+          </div>
+        </div>
+
+        <div class="grid-3" style="margin-bottom:18px;">
+          <div class="card">
+            <span class="badge badge-blue">Laptop 1 · Master + Worker</span>
+            <h3 style="margin-top:8px;">Abubakar (233534)</h3>
+            <p class="desc">Turn on Windows 11 Mobile Hotspot, allow TCP 5000, then run Master:</p>
+            <div class="code-box"><button class="copy-btn" onclick="copyCode(this)">Copy</button><code id="cmd-master">python -m src.cluster.master --host 0.0.0.0 --port 5000 --out results/distributed_full</code></div>
+            <div class="code-box"><button class="copy-btn" onclick="copyCode(this)">Copy</button><code>python -m src.cluster.worker --master-host 127.0.0.1 --master-port 5000 --worker-id W1_Abubakar --threads 4</code></div>
+          </div>
+          <div class="card">
+            <span class="badge badge-green">Laptop 2 · Worker 2</span>
+            <h3 style="margin-top:8px;">Ahmad Ijaz (233566)</h3>
+            <p class="desc">Join Abubakar's hotspot, copy <code>data/partitions/</code>, then connect:</p>
+            <div class="code-box"><button class="copy-btn" onclick="copyCode(this)">Copy</button><code id="cmd-ahmad">python -m src.cluster.worker --master-host 192.168.137.1 --master-port 5000 --worker-id W2_Ahmad --threads 6</code></div>
+          </div>
+          <div class="card">
+            <span class="badge badge-purple">Laptop 3 · Worker 3</span>
+            <h3 style="margin-top:8px;">M. Umer (233538)</h3>
+            <p class="desc">Join hotspot and connect; close terminal mid-run for live failure demo:</p>
+            <div class="code-box"><button class="copy-btn" onclick="copyCode(this)">Copy</button><code id="cmd-umer">python -m src.cluster.worker --master-host 192.168.137.1 --master-port 5000 --worker-id W3_Umer --threads 4</code></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Interactive Individual Viva Q&amp;A (45 Questions)</h3>
+          <div class="toolbar">
+            <div class="subtabs" style="margin:0;">
+              <button class="subtab active" onclick="filterViva('all', this)">All (45)</button>
+              <button class="subtab" onclick="filterViva('Abubakar', this)">Abubakar (15)</button>
+              <button class="subtab" onclick="filterViva('Ahmad', this)">Ahmad (15)</button>
+              <button class="subtab" onclick="filterViva('Umer', this)">Umer (15)</button>
+            </div>
+            <input class="input" id="viva-search" type="search" placeholder="Search topic (SON, OpenMP, false sharing, Karp-Flatt, PCY, MPI)..." style="flex:1;min-width:220px;" oninput="renderViva()" />
+          </div>
+          <div class="stack" id="viva-list" style="gap:9px;"></div>
+        </div>
+      </section>
+    </main>
   </div>
-  <img id="modal-img" src="" alt="Enlarged figure">
-</dialog>
 
-<script>
-  let OVERVIEW = null;
-  let pollTimer = null;
+  <script>
+    const fmt = (n) => Number(n).toLocaleString("en-US");
+    const fmtMoney = (n) => "$" + Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const fmtM = (n) => (Number(n) >= 1e6 ? (Number(n) / 1e6).toFixed(2) + "M" : Number(n) >= 1e3 ? (Number(n) / 1e3).toFixed(1) + "k" : String(n));
 
-  // Navigation
-  document.querySelectorAll('.nav-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const target = btn.dataset.page;
-      document.querySelectorAll('.nav-btn').forEach(b => b.removeAttribute('aria-current'));
-      btn.setAttribute('aria-current', 'page');
-      document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
-      document.getElementById('page-' + target).classList.add('active');
-    });
-  });
+    let OVERVIEW = null;
+    let DATASET = null;
+    let RULE_TYPE = "product";
+    let VIVA_OWNER = "all";
+    let CLUSTER_TIMER = null;
+    let LAB_TIMER = null;
 
-  // Lightbox for charts
-  const modal = document.getElementById('img-modal');
-  document.querySelectorAll('.chart-img').forEach(img => {
-    img.addEventListener('click', () => {
-      document.getElementById('modal-img').src = img.src;
-      document.getElementById('modal-caption').textContent = img.alt;
-      modal.showModal();
-    });
-  });
-  document.getElementById('btn-close-modal').addEventListener('click', () => modal.close());
-  modal.addEventListener('click', e => { if (e.target === modal) modal.close(); });
-
-  function renderTable(elId, headers, rows) {
-    const tbl = document.getElementById(elId);
-    if (!tbl) return;
-    const thead = '<thead><tr>' + headers.map(h => `<th scope="col">${h}</th>`).join('') + '</tr></thead>';
-    const tbody = '<tbody>' + rows.map(r => '<tr>' + r.map(c => `<td>${c}</td>`).join('') + '</tr>').join('') + '</tbody>';
-    tbl.innerHTML = thead + tbody;
-  }
-
-  async function loadOverview() {
-    const res = await fetch('/api/overview');
-    OVERVIEW = await res.json();
-
-    // Part 2 tables
-    renderTable('tbl-threads',
-      ['Threads', 'Compute (s)', 'Reduce (s)', 'Kernel (s)', 'Speedup', 'Eff vs 4C', 'Karp-Flatt e', 'E2E (s)'],
-      OVERVIEW.threads.map(r => [r.threads, r.median_compute_s, r.median_reduce_s, r.median_kernel_s, `${Number(r.kernel_speedup).toFixed(2)}x`, `${Number(r.efficiency_vs_phys_cores_pct).toFixed(1)}%`, r.karp_flatt_e, r.median_e2e_s])
-    );
-    renderTable('tbl-sched',
-      ['Workload', 'Strategy', 'Compute (s)', 'Reduce (s)', 'Total (s)', 'Imbalance', 'Min / Max Pairs'],
-      OVERVIEW.scheduling.map(r => [r.workload, `<strong>${r.strategy}</strong>`, r.median_compute_s, r.median_reduce_s, r.median_total_s, `${Number(r.imbalance_max_over_avg).toFixed(3)}x`, `${Number(r.min_thread_pairs).toLocaleString()} / ${Number(r.max_thread_pairs).toLocaleString()}`])
-    );
-    renderTable('tbl-fs',
-      ['Threads', 'Before: Unpadded', 'After: alignas(64)', 'Fix Speedup', 'Output Match'],
-      OVERVIEW.false_sharing.map(r => [r.threads, `${Math.round(r.unpadded_median_s*1000)} ms`, `${Math.round(r.padded_64B_median_s*1000)} ms`, `<strong>${Number(r.speedup_from_fix).toFixed(2)}x</strong>`, '<span class="badge badge-green">100% Exact</span>'])
-    );
-
-    // Part 3 tables
-    renderTable('tbl-ft',
-      ['Scenario', 'Wall (s)', 'Overhead', 'Failures', 'Detect (s)', 'Dups Ignored', 'Resumed', 'Traffic', 'Match'],
-      OVERVIEW.fault_tolerance.map(r => [`<strong>${r.scenario}</strong>`, r.wall_s, `${Number(r.overhead_vs_healthy_pct)>=0?'+':''}${r.overhead_vs_healthy_pct}%`, r.failures_detected, r.detection_time_s, r.duplicates_ignored, r.resumed_done_tasks, `${r.traffic_mb} MB`, '<span class="badge badge-green">EXACT</span>'])
-    );
-    renderTable('tbl-strong',
-      ['Strong Scaling (24p)', 'Wall (s)', 'Speedup', 'Eff', 'KF e'],
-      OVERVIEW.scaling_strong.map(r => [`${r.workers} Worker(s)`, r.median_wall_s, `${Number(r.speedup_vs_1w).toFixed(2)}x`, `${r.efficiency_pct}%`, r.karp_flatt_e])
-    );
-    renderTable('tbl-weak',
-      ['Weak Scaling', 'Wall (s)', 'Growth', 'Scaled S', 'Weak Eff'],
-      OVERVIEW.scaling_weak.map(r => [`${r.workers}W / ${r.partitions}p`, r.median_wall_s, `${Number(r.time_growth_pct)>=0?'+':''}${r.time_growth_pct}%`, `${Number(r.scaled_speedup).toFixed(2)}x`, `${r.weak_efficiency_pct}%`])
-    );
-    renderTable('tbl-pcy',
-      ['PCY Mode', 'Bucket RAM', 'Pruned', 'Total (s)', 'Exact'],
-      OVERVIEW.pcy.map(r => [r.mode, `${r.bucket_table_mb} MB`, `<strong>${r.pairs_pruned_pct}%</strong>`, r.total_s, '<span class="badge badge-green">YES</span>'])
-    );
-    renderTable('tbl-cap',
-      ['Basket Cap', 'Max Size', 'Pair Checks', 'Pairs', 'Recall', 'Kernel (s)'],
-      OVERVIEW.basket_cap.map(r => [`<strong>${r.basket_cap}</strong>`, r.max_basket_size, Number(r.pair_checks).toLocaleString(), Number(r.frequent_pairs).toLocaleString(), `${r.recall_vs_exact_pct}%`, r.median_kernel_s])
-    );
-
-    // Hotspot setup commands
-    const ip = OVERVIEW.local_ip || '192.168.43.10';
-    document.getElementById('master-ip-label').textContent = ip;
-    const cmds = [
-      { title: '1. Abubakar (Master — Allow Port 5000 Once in Admin PowerShell)', cmd: 'New-NetFirewallRule -DisplayName "CoBuy Port 5000" -Direction Inbound -Protocol TCP -LocalPort 5000 -Action Allow' },
-      { title: '2. Abubakar (Master Terminal 1)', cmd: 'python -m src.cluster.master --host 0.0.0.0 --port 5000 --out results/cluster_3laptops' },
-      { title: '3. Abubakar (Local Worker Terminal 2)', cmd: 'python -m src.cluster.worker --master-host 127.0.0.1 --master-port 5000 --worker-id W1_Abubakar --threads 8' },
-      { title: '4. Ahmad (MECHREVO 6C/12T — Worker 2)', cmd: `python -m src.cluster.worker --master-host ${ip} --master-port 5000 --worker-id W2_Ahmad --threads 8` },
-      { title: '5. Umer (Dell Latitude 4C/8T — Worker 3)', cmd: `python -m src.cluster.worker --master-host ${ip} --master-port 5000 --worker-id W3_Umer --threads 8` },
-    ];
-    document.getElementById('hotspot-cmds').innerHTML = cmds.map((c, idx) => `
-      <div style="margin-bottom:10px">
-        <div style="font-weight:600; font-size:0.88rem">${c.title}</div>
-        <div class="cmd-box"><code id="cmd-${idx}">${c.cmd}</code><button class="btn btn-blue" style="padding:5px 10px; font-size:0.78rem" onclick="copyCmd(${idx}, this)">Copy</button></div>
-      </div>
-    `).join('');
-
-    renderViva();
-  }
-
-  window.copyCmd = function(idx, btn) {
-    const txt = document.getElementById('cmd-' + idx).textContent;
-    navigator.clipboard.writeText(txt);
-    const old = btn.textContent;
-    btn.textContent = 'Copied!';
-    setTimeout(() => btn.textContent = old, 1200);
-  };
-
-  // Rules explorer
-  async function loadRules() {
-    const type = document.getElementById('rule-type').value;
-    const q = document.getElementById('rule-search').value;
-    const minLift = document.getElementById('rule-lift').value;
-    const res = await fetch(`/api/rules?type=${encodeURIComponent(type)}&q=${encodeURIComponent(q)}&min_lift=${encodeURIComponent(minLift)}&limit=150`);
-    const data = await res.json();
-    document.getElementById('rule-meta').textContent = `Showing ${data.rows.length} of ${data.matched.toLocaleString()} matching rules (Total: ${data.total.toLocaleString()})`;
-    const tbody = document.getElementById('rules-tbody');
-    if (!data.rows.length) {
-      tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#64748b">No rules match your filter.</td></tr>';
-      return;
+    function goPage(id) {
+      document.querySelectorAll(".page").forEach((el) => el.classList.toggle("active", el.id === "page-" + id));
+      document.querySelectorAll(".nav-btn").forEach((btn) => {
+        if (btn.dataset.page === id) btn.setAttribute("aria-current", "page");
+        else btn.removeAttribute("aria-current");
+      });
+      if (id === "rules" && !document.getElementById("rules-tbody").dataset.loaded) loadRules();
+      if (id === "dataset" && !DATASET) loadDataset();
+      if (id === "cluster") pollCluster();
+      if (id === "lab") pollLab();
+      window.scrollTo({ top: 0, behavior: "instant" });
     }
-    tbody.innerHTML = data.rows.map(r => {
-      const liftClass = r.lift >= 5 ? 'badge-green' : (r.lift >= 1 ? 'badge-blue' : 'badge-amber');
-      return `<tr>
-        <td><strong>${r.antecedent}</strong></td>
-        <td><strong>${r.consequent}</strong></td>
-        <td>${r.support.toLocaleString()}</td>
-        <td>${(r.confidence * 100).toFixed(2)}%</td>
-        <td><span class="badge ${liftClass}">${r.lift.toFixed(2)}x</span></td>
-      </tr>`;
-    }).join('');
-  }
-  ['rule-type', 'rule-lift'].forEach(id => document.getElementById(id).addEventListener('change', loadRules));
-  document.getElementById('rule-search').addEventListener('input', loadRules);
+    document.querySelectorAll(".nav-btn").forEach((b) => b.addEventListener("click", () => goPage(b.dataset.page)));
 
-  // Viva flashcards
-  function renderViva() {
-    if (!OVERVIEW) return;
-    const owner = document.getElementById('viva-owner').value;
-    const q = document.getElementById('viva-search').value.trim().toLowerCase();
-    const list = OVERVIEW.viva.filter(item => {
-      if (owner !== 'ALL' && !item.owner.includes(owner)) return false;
-      if (q && !item.question.toLowerCase().includes(q) && !item.answer.toLowerCase().includes(q)) return false;
-      return true;
-    });
-    document.getElementById('viva-list').innerHTML = list.map((it, i) => `
-      <details class="viva-item">
-        <summary>
-          <span>${i + 1}. ${it.question}</span>
-          <span class="badge badge-blue" style="flex-shrink:0">${it.owner.split(' ')[0]}</span>
-        </summary>
-        <div class="viva-ans">${it.answer}</div>
-      </details>
-    `).join('');
-  }
-  document.getElementById('viva-owner').addEventListener('change', renderViva);
-  document.getElementById('viva-search').addEventListener('input', renderViva);
-  let allExpanded = false;
-  document.getElementById('btn-expand-viva').addEventListener('click', () => {
-    allExpanded = !allExpanded;
-    document.querySelectorAll('#viva-list details').forEach(d => d.open = allExpanded);
-  });
+    function setBenchTab(tab) {
+      document.getElementById("btab-p2").classList.toggle("active", tab === "p2");
+      document.getElementById("btab-p3").classList.toggle("active", tab === "p3");
+      document.getElementById("bench-p2").style.display = tab === "p2" ? "flex" : "none";
+      document.getElementById("bench-p3").style.display = tab === "p3" ? "flex" : "none";
+    }
 
-  // Live cluster controls & polling
-  async function pollCluster() {
-    const res = await fetch('/api/cluster/status');
-    const st = await res.json();
+    function copyCode(btn) {
+      const text = btn.parentElement.querySelector("code").textContent;
+      navigator.clipboard.writeText(text).then(() => {
+        btn.textContent = "Copied!";
+        setTimeout(() => (btn.textContent = "Copy"), 1400);
+      });
+    }
 
-    const p1Pct = Math.round((st.pass1_done / Math.max(1, st.pass1_total)) * 100);
-    const p2Pct = Math.round((st.pass2_done / Math.max(1, st.pass2_total)) * 100);
-    document.getElementById('bar-p1').style.width = p1Pct + '%';
-    document.getElementById('bar-p2').style.width = p2Pct + '%';
-    document.getElementById('txt-p1').textContent = `${st.pass1_done} / ${st.pass1_total} (${p1Pct}%)`;
-    document.getElementById('txt-p2').textContent = `${st.pass2_done} / ${st.pass2_total} (${p2Pct}%)`;
-    document.getElementById('stat-elapsed').textContent = `${Number(st.elapsed_s || 0).toFixed(1)} s`;
-    document.getElementById('stat-traffic').textContent = `${(st.bytes_total / (1024 * 1024)).toFixed(2)} MB`;
-    document.getElementById('stat-failures').textContent = (st.failures || []).length;
-    document.getElementById('stat-dups').textContent = st.duplicates_ignored || 0;
+    /* ==================== LOAD OVERVIEW & BENCHMARKS ==================== */
+    async function loadOverview() {
+      const res = await fetch("/api/overview");
+      OVERVIEW = await res.json();
 
-    // Worker cards
-    const wEntries = Object.entries(st.workers || {});
-    if (wEntries.length) {
-      document.getElementById('live-workers-grid').innerHTML = wEntries.map(([wid, w]) => {
-        const cls = w.alive ? 'alive' : 'dead';
-        const badge = w.alive
-          ? '<span class="badge badge-green">ALIVE &bull; Working</span>'
-          : '<span class="badge badge-red">CRASHED &bull; Tasks Reassigned</span>';
-        return `<div class="laptop-card ${cls}">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
-            <strong>${wid}</strong>${badge}
-          </div>
-          <div style="font-size:0.84rem;color:#475569;margin-top:6px">
-            Host: ${w.hostname} &bull; ${w.physical_cores}C / ${w.threads}T<br>
-            Tasks Completed: <strong>${w.tasks_completed}</strong>
-          </div>
+      const ip = OVERVIEW.local_ip || "192.168.137.1";
+      document.getElementById("local-ip-hdr").textContent = ip;
+      document.getElementById("cmd-ahmad").textContent = `python -m src.cluster.worker --master-host ${ip} --master-port 5000 --worker-id W2_Ahmad --threads 6`;
+      document.getElementById("cmd-umer").textContent = `python -m src.cluster.worker --master-host ${ip} --master-port 5000 --worker-id W3_Umer --threads 4`;
+
+      document.getElementById("tbl-threads").innerHTML = (OVERVIEW.threads || []).map((r) => `
+        <tr>
+          <td><strong>${r.threads} threads</strong></td>
+          <td class="num">${Number(r.median_kernel_sec).toFixed(3)}</td>
+          <td class="num"><strong>${Number(r.kernel_speedup).toFixed(2)}x</strong></td>
+          <td class="num">${Number(r.kernel_eff_vs_phys_pct).toFixed(1)}%</td>
+          <td class="num">${Number(r.median_total_sec).toFixed(3)}</td>
+          <td class="num">${Number(r.total_speedup).toFixed(2)}x</td>
+        </tr>`).join("");
+
+      document.getElementById("tbl-sched").innerHTML = (OVERVIEW.scheduling || []).map((r) => `
+        <tr>
+          <td>${r.basket_order}</td>
+          <td><code>${r.label}</code></td>
+          <td class="num"><strong>${Number(r.median_compute_sec).toFixed(3)}</strong></td>
+          <td class="num">${Number(r.mean_imbalance_ratio).toFixed(3)}x</td>
+        </tr>`).join("");
+
+      document.getElementById("tbl-fs").innerHTML = (OVERVIEW.false_sharing || []).map((r) => `
+        <tr>
+          <td><strong>${r.threads}T</strong></td>
+          <td class="num">${Number(r.unpadded_median_ms).toFixed(1)}</td>
+          <td class="num">${Number(r.padded_median_ms).toFixed(1)}</td>
+          <td class="num"><span class="badge badge-green">${Number(r.speedup_from_fix).toFixed(2)}x</span></td>
+        </tr>`).join("");
+
+      document.getElementById("tbl-ft").innerHTML = (OVERVIEW.fault_tolerance || []).map((r) => `
+        <tr>
+          <td><strong>${r.scenario}</strong></td>
+          <td class="num">${Number(r.wall_sec).toFixed(2)}</td>
+          <td class="num">${Number(r.overhead_pct) >= 0 ? "+" : ""}${Number(r.overhead_pct).toFixed(1)}%</td>
+          <td class="num">${Number(r.detection_sec) > 0 ? Number(r.detection_sec).toFixed(2) : "—"}</td>
+          <td class="num">${r.reassigned_tasks}</td>
+          <td class="num">${Number(r.traffic_mb).toFixed(2)}</td>
+          <td><span class="badge badge-green">${r.exact_match === "True" ? "EXACT (0.00)" : r.exact_match}</span></td>
+        </tr>`).join("");
+
+      document.getElementById("tbl-strong").innerHTML = (OVERVIEW.scaling_strong || []).map((r) => `
+        <tr>
+          <td><strong>${r.workers}</strong></td>
+          <td class="num">${Number(r.median_wall_sec).toFixed(2)}</td>
+          <td class="num"><strong>${Number(r.speedup).toFixed(2)}x</strong></td>
+          <td class="num">${Number(r.efficiency_pct).toFixed(1)}%</td>
+          <td class="num">${r.karp_flatt_e || "—"}</td>
+          <td class="num">${Number(r.comm_pct).toFixed(2)}%</td>
+        </tr>`).join("");
+
+      document.getElementById("tbl-weak").innerHTML = (OVERVIEW.scaling_weak || []).map((r) => `
+        <tr>
+          <td><strong>${r.workers}</strong></td>
+          <td class="num">${r.partitions}</td>
+          <td class="num">${Number(r.median_wall_sec).toFixed(2)}</td>
+          <td class="num">+${Number(r.time_growth_pct).toFixed(1)}%</td>
+          <td class="num"><strong>${Number(r.weak_efficiency_pct).toFixed(1)}%</strong></td>
+        </tr>`).join("");
+
+      document.getElementById("tbl-pcy").innerHTML = (OVERVIEW.pcy || []).map((r) => `
+        <tr>
+          <td><strong>${r.mode}</strong></td>
+          <td class="num">${Number(r.median_compute_sec).toFixed(3)}</td>
+          <td class="num">${Number(r.extra_memory_mb).toFixed(2)}</td>
+          <td class="num"><strong>${Number(r.pruned_pct).toFixed(2)}%</strong></td>
+        </tr>`).join("");
+
+      document.getElementById("tbl-cap").innerHTML = (OVERVIEW.basket_cap || []).map((r) => `
+        <tr>
+          <td><strong>${Number(r.basket_cap) === 0 ? "Uncapped" : "cap = " + r.basket_cap}</strong></td>
+          <td class="num">${fmt(r.baskets_capped)}</td>
+          <td class="num">${fmt(r.pairs_found)}</td>
+          <td class="num">${Number(r.pair_recall_pct).toFixed(2)}%</td>
+          <td class="num">${Number(r.compute_sec).toFixed(3)}</td>
+        </tr>`).join("");
+
+      renderViva();
+    }
+
+    /* ==================== PAGE 2: DATASET & 9 COLUMNS ==================== */
+    async function loadDataset() {
+      const res = await fetch("/api/dataset");
+      DATASET = await res.json();
+      const p = DATASET.profile || {};
+      const parts = DATASET.partitions || [];
+
+      if (!p.total_rows) {
+        document.getElementById("ds-meta-badge").textContent = "Profile still building — refresh in a few seconds";
+        return;
+      }
+
+      document.getElementById("ds-meta-badge").textContent = `${fmt(p.total_rows)} rows · ${p.file_size_gb} GB · ${p.date_min} to ${p.date_max}`;
+
+      const ef = p.event_funnel || {};
+      const uq = p.unique_counts || {};
+      const ps = p.price_stats || {};
+
+      document.getElementById("ds-kpis").innerHTML = `
+        <div class="kpi-card">
+          <div class="kpi-label">Product Views (event_type)</div>
+          <div class="kpi-value">${fmtM(ef.view?.count || 0)}</div>
+          <div class="kpi-sub">${fmt(uq.products || 0)} unique products · ${fmt(uq.users || 0)} shoppers</div>
+        </div>
+        <div class="kpi-card amber">
+          <div class="kpi-label">Add-to-Cart Events</div>
+          <div class="kpi-value">${fmtM(ef.cart?.count || 0)}</div>
+          <div class="kpi-sub">${fmt(uq.brands || 0)} brands · ${fmt(uq.category_codes || 0)} categories</div>
+        </div>
+        <div class="kpi-card green">
+          <div class="kpi-label">Completed Purchases</div>
+          <div class="kpi-value">${fmt(ef.purchase?.count || 0)}</div>
+          <div class="kpi-sub">${((100 * (ef.purchase?.count || 0)) / Math.max(ef.view?.count || 1, 1)).toFixed(2)}% view-to-purchase rate</div>
+        </div>
+        <div class="kpi-card purple">
+          <div class="kpi-label">October Purchase Revenue</div>
+          <div class="kpi-value">$${(Number(ps.total_purchase_revenue || 0) / 1e6).toFixed(1)}M</div>
+          <div class="kpi-sub">Avg item price $${Number(ps.avg || 0).toFixed(2)} (max $${fmt(ps.max || 0)})</div>
         </div>`;
-      }).join('');
+
+      // 9 Columns Table
+      document.getElementById("tbl-9cols").innerHTML = (p.columns || []).map((c, idx) => `
+        <tr>
+          <td><strong>${idx + 1}</strong></td>
+          <td><code style="font-weight:700;color:var(--primary);">${c.column}</code></td>
+          <td>${c.dtype}</td>
+          <td class="num">${fmt(c.non_null)}</td>
+          <td class="num"><span class="badge ${c.pct_present >= 99 ? "badge-green" : "badge-amber"}">${c.pct_present}%</span></td>
+          <td><strong>${c.role}</strong></td>
+          <td style="font-size:12.5px;color:var(--muted);">${c.how_used}</td>
+        </tr>`).join("");
+
+      // Daily 31-day bar chart
+      const daily = p.daily_events || [];
+      const maxD = Math.max(...daily.map((d) => d.views + d.carts + d.purchases), 1);
+      document.getElementById("chart-daily").innerHTML = daily.map((d) => {
+        const tot = d.views + d.carts + d.purchases;
+        const h = Math.max(6, Math.round((tot / maxD) * 130));
+        const day = d.date.slice(8, 10);
+        return `<div class="vbar-col" title="${d.date}&#10;Total: ${fmt(tot)}&#10;Views: ${fmt(d.views)} | Carts: ${fmt(d.carts)} | Purchases: ${fmt(d.purchases)}&#10;Revenue: ${fmtMoney(d.revenue)}">
+          <div class="vbar" style="height:${h}px"></div>
+          <span class="vbar-lbl">${day}</span>
+        </div>`;
+      }).join("");
+
+      // 24-hour chart
+      const hourly = p.hourly_events || [];
+      const maxH = Math.max(...hourly.map((x) => x.views + x.carts + x.purchases), 1);
+      document.getElementById("chart-hourly").innerHTML = hourly.map((x) => {
+        const tot = x.views + x.carts + x.purchases;
+        const h = Math.max(6, Math.round((tot / maxH) * 130));
+        const hr = String(x.hour).padStart(2, "0");
+        return `<div class="vbar-col" title="${hr}:00 UTC&#10;Total: ${fmt(tot)}&#10;Views: ${fmt(x.views)} | Purchases: ${fmt(x.purchases)}">
+          <div class="vbar purple" style="height:${h}px"></div>
+          <span class="vbar-lbl">${hr}</span>
+        </div>`;
+      }).join("");
+
+      // Top Brands
+      const brands = (p.top_brands || []).slice(0, 12);
+      const maxB = Math.max(...brands.map((b) => b.events), 1);
+      document.getElementById("chart-brands").innerHTML = brands.map((b) => `
+        <div class="hbar-row" title="${b.brand}: ${fmt(b.events)} events, ${fmt(b.purchases)} purchases, ${fmtMoney(b.revenue)} revenue, avg $${b.avg_price}">
+          <span class="hbar-name">${b.brand}</span>
+          <div class="progress-track"><div class="progress-fill" style="width:${(100 * b.events / maxB).toFixed(1)}%"></div></div>
+          <span class="hbar-val">${fmtM(b.events)} · $${(b.revenue / 1e6).toFixed(1)}M</span>
+        </div>`).join("");
+
+      // Top Categories
+      const cats = (p.top_categories || []).slice(0, 12);
+      const maxC = Math.max(...cats.map((c) => c.events), 1);
+      document.getElementById("chart-cats").innerHTML = cats.map((c) => `
+        <div class="hbar-row" title="${c.category_code}: ${fmt(c.events)} events, ${fmt(c.purchases)} purchases, ${fmtMoney(c.revenue)} revenue">
+          <span class="hbar-name">${c.category_code}</span>
+          <div class="progress-track"><div class="progress-fill green" style="width:${(100 * c.events / maxC).toFixed(1)}%"></div></div>
+          <span class="hbar-val">${fmtM(c.events)} · $${(c.revenue / 1e6).toFixed(1)}M</span>
+        </div>`).join("");
+
+      // Price Buckets
+      const buckets = Object.entries(ps.buckets || {});
+      const maxP = Math.max(...buckets.map(([, v]) => v), 1);
+      document.getElementById("chart-price").innerHTML = buckets.map(([k, v]) => `
+        <div class="hbar-row">
+          <span class="hbar-name">${k}</span>
+          <div class="progress-track"><div class="progress-fill amber" style="width:${(100 * v / maxP).toFixed(1)}%"></div></div>
+          <span class="hbar-val">${fmtM(v)} (${((100 * v) / p.total_rows).toFixed(1)}%)</span>
+        </div>`).join("");
+
+      // Top 10 Products
+      document.getElementById("tbl-top-products").innerHTML = (p.top_products || []).slice(0, 10).map((pr) => `
+        <tr>
+          <td><strong>${(pr.brand || "Unbranded").toUpperCase()}</strong><br/><span class="mono" style="color:var(--subtle);">#${pr.product_id}</span></td>
+          <td style="font-size:12px;">${pr.category_code || ("cat#" + pr.category_id)}</td>
+          <td class="num">${fmtMoney(pr.price)}</td>
+          <td class="num"><strong>${fmt(pr.purchases)}</strong></td>
+          <td class="num">$${(pr.revenue / 1e6).toFixed(2)}M</td>
+        </tr>`).join("");
+
+      // 24 Partition Tiles + dropdown
+      const partSelect = document.getElementById("ev-part");
+      partSelect.innerHTML = `<option value="">All 24 Partitions</option>` + parts.map((r) => `<option value="${r.partition_id}">Partition P${String(r.partition_id).padStart(2, "0")} (${fmt(r.num_baskets)} baskets)</option>`).join("");
+
+      document.getElementById("ds-part-grid").innerHTML = parts.map((r) => {
+        const pid = String(r.partition_id).padStart(2, "0");
+        const mb = (Number(r.size_bytes) / (1024 * 1024)).toFixed(2);
+        return `<div class="part-tile" onclick="filterEventsByPartition('${r.partition_id}')" title="Click to inspect raw rows hashed into Partition P${pid}">
+          <div class="part-head"><span>P${pid}</span><span class="badge badge-blue" style="font-size:10px;padding:1px 6px;">${mb} MB</span></div>
+          <div class="part-sub">${fmt(r.num_baskets)} baskets</div>
+          <div class="part-sub">${fmtM(r.total_pair_work)} pair ops · max ${r.max_size}</div>
+        </div>`;
+      }).join("");
+
+      // Also seed initial cluster partition grid
+      renderClusterPartitions([]);
+      loadEvents();
     }
 
-    // Logs
-    if (st.logs && st.logs.length) {
-      const term = document.getElementById('live-terminal');
-      term.textContent = st.logs.join('\n');
-      term.scrollTop = term.scrollHeight;
+    function filterEventsByPartition(pid) {
+      document.getElementById("ev-part").value = pid;
+      loadEvents();
+      document.getElementById("tbl-events").scrollIntoView({ behavior: "smooth", block: "center" });
     }
 
-    // Buttons
-    document.getElementById('btn-start-cluster').disabled = st.running;
-    document.getElementById('btn-stop-cluster').disabled = !st.running;
-    document.getElementById('btn-kill-w3').disabled = !(st.running && st.mode === 'local' && !st.worker3_killed);
-
-    // Verification banner
-    const banner = document.getElementById('verify-banner');
-    if (!st.running && st.verified_ok !== null) {
-      banner.className = 'verify-banner ' + (st.verified_ok ? 'pass' : 'fail');
-      banner.textContent = st.verified_ok
-        ? 'VERIFIED PASS: ' + st.verified_msg
-        : 'VERIFICATION FAILED: ' + st.verified_msg;
-      if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
-    } else if (st.running) {
-      banner.className = 'verify-banner';
+    async function loadEvents() {
+      const et = document.getElementById("ev-type").value;
+      const part = document.getElementById("ev-part").value;
+      const q = document.getElementById("ev-q").value;
+      const params = new URLSearchParams({ type: et, partition: part, q, limit: "40" });
+      const res = await fetch("/api/events?" + params.toString());
+      const data = await res.json();
+      document.getElementById("ev-count").textContent = `Showing ${data.rows.length} of ${data.matched} matched sample rows`;
+      const tbody = document.getElementById("tbl-events");
+      if (!data.rows.length) {
+        tbody.innerHTML = `<tr><td colspan="10" style="text-align:center;padding:18px;color:var(--subtle);">No sample rows matched your filter.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = data.rows.map((r) => {
+        const cls = r.event_type === "purchase" ? "badge-green" : r.event_type === "cart" ? "badge-amber" : "badge-blue";
+        const pid = String(r.partition_id).padStart(2, "0");
+        return `<tr>
+          <td><span class="badge badge-purple">P${pid}</span></td>
+          <td class="mono">${r.event_time.replace(" UTC", "")}</td>
+          <td><span class="badge ${cls}">${r.event_type}</span></td>
+          <td class="mono">${r.product_id}</td>
+          <td class="mono" style="color:var(--subtle);">${r.category_id}</td>
+          <td>${r.category_code}</td>
+          <td><strong>${r.brand}</strong></td>
+          <td class="num"><strong>${fmtMoney(r.price)}</strong></td>
+          <td class="mono">${r.user_id}</td>
+          <td class="mono" style="color:var(--subtle);">${r.user_session.slice(0, 13)}&hellip;</td>
+        </tr>`;
+      }).join("");
     }
-  }
+    document.getElementById("ev-q").addEventListener("keydown", (e) => { if (e.key === "Enter") loadEvents(); });
 
-  document.getElementById('btn-start-cluster').addEventListener('click', async () => {
-    const mode = document.getElementById('cluster-mode').value;
-    const threads = Number(document.getElementById('cluster-threads').value);
-    document.getElementById('verify-banner').className = 'verify-banner';
-    await fetch('/api/cluster/start', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ mode, threads })
-    });
-    if (pollTimer) clearInterval(pollTimer);
-    pollTimer = setInterval(pollCluster, 450);
-    pollCluster();
-  });
+    /* ==================== PAGE 3: EXECUTION LAB (SEQ VS OPENMP) ==================== */
+    async function runLab(mode) {
+      const num_partitions = Number(document.getElementById("lab-parts").value);
+      const threads = Number(document.getElementById("lab-threads").value);
+      const schedule = document.getElementById("lab-sched").value;
+      const res = await fetch("/api/lab/run", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode, num_partitions, threads, schedule }),
+      });
+      const data = await res.json();
+      if (!data.ok) { alert(data.error || "Could not start run."); return; }
+      pollLab();
+      if (!LAB_TIMER) LAB_TIMER = setInterval(pollLab, 450);
+    }
 
-  document.getElementById('btn-kill-w3').addEventListener('click', async () => {
-    await fetch('/api/cluster/kill', { method: 'POST' });
-    pollCluster();
-  });
+    async function pollLab() {
+      const res = await fetch("/api/lab/status");
+      const st = await res.json();
+      const cur = st.current || {};
+      const badge = document.getElementById("lab-status-badge");
+      document.getElementById("btn-run-seq").disabled = st.running;
+      document.getElementById("btn-run-omp").disabled = st.running;
 
-  document.getElementById('btn-stop-cluster').addEventListener('click', async () => {
-    await fetch('/api/cluster/stop', { method: 'POST' });
-    if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
-    pollCluster();
-  });
+      if (st.running) {
+        badge.className = "badge badge-amber";
+        badge.textContent = `Running (${cur.elapsed_s || 0}s)...`;
+      } else if (cur.error) {
+        badge.className = "badge badge-red";
+        badge.textContent = "Error";
+      } else if (cur.total_s) {
+        badge.className = "badge badge-green";
+        badge.textContent = `Completed in ${cur.total_s}s`;
+      } else {
+        badge.className = "badge badge-blue";
+        badge.textContent = "Ready to run";
+      }
 
-  loadOverview();
-  loadRules();
-</script>
+      if (cur.stage) {
+        document.getElementById("lab-stage").textContent = cur.stage;
+        document.getElementById("lab-pct").textContent = (cur.progress_pct || 0) + "%";
+        document.getElementById("lab-bar").style.width = (cur.progress_pct || 0) + "%";
+      }
+
+      // Per-thread CPU workload bars
+      const tw = cur.thread_work || [];
+      if (tw.length) {
+        const maxW = Math.max(...tw, 1);
+        const totW = tw.reduce((a, b) => a + b, 0);
+        document.getElementById("lab-thread-bars").innerHTML = tw.map((w, i) => `
+          <div class="hbar-row" style="grid-template-columns:95px 1fr 120px;">
+            <span class="hbar-name">CPU Thread ${i}</span>
+            <div class="progress-track"><div class="progress-fill ${cur.mode === "sequential" ? "amber" : "green"}" style="width:${(100 * w / maxW).toFixed(1)}%"></div></div>
+            <span class="hbar-val">${fmtM(w)} ops (${((100 * w) / Math.max(totW, 1)).toFixed(1)}%)</span>
+          </div>`).join("");
+      }
+      if (cur.exact_note) {
+        const ok = !cur.exact_note.includes("Mismatch");
+        document.getElementById("lab-exact-box").innerHTML = `<div class="callout ${ok ? "green" : ""}">${cur.exact_note}</div>`;
+      }
+
+      // History table
+      const hist = st.history || [];
+      if (hist.length) {
+        document.getElementById("tbl-lab-history").innerHTML = hist.map((h) => `
+          <tr>
+            <td><strong>${h.label}</strong></td>
+            <td class="num">${h.num_partitions} / 24</td>
+            <td class="num">${fmt(h.total_baskets)}</td>
+            <td class="num">${h.load_s}</td>
+            <td class="num">${h.singles_s}</td>
+            <td class="num"><strong>${h.pairs_s}</strong></td>
+            <td class="num"><span class="badge ${h.mode === "sequential" ? "badge-amber" : "badge-green"}">${h.total_s} s</span></td>
+            <td class="num">${fmt(h.freq_items)} / ${fmt(h.freq_pairs)} / ${fmt(h.rules_count)}</td>
+            <td style="font-size:12px;">${h.exact_note}</td>
+          </tr>`).join("");
+      }
+
+      // Top live mined rules
+      const tr = cur.top_rules || [];
+      if (tr.length) {
+        document.getElementById("tbl-lab-rules").innerHTML = tr.map((r) => `
+          <tr>
+            <td><div class="prod-pill"><strong>${r.ant_label} ${r.ant_price ? "(" + fmtMoney(r.ant_price) + ")" : ""}</strong><small>product_id: ${r.ant_id}</small></div></td>
+            <td><div class="prod-pill"><strong>${r.cons_label} ${r.cons_price ? "(" + fmtMoney(r.cons_price) + ")" : ""}</strong><small>product_id: ${r.cons_id}</small></div></td>
+            <td class="num">${fmt(r.support)}</td>
+            <td class="num">${(r.confidence * 100).toFixed(1)}%</td>
+            <td class="num"><span class="badge badge-purple">${r.lift}x</span></td>
+          </tr>`).join("");
+      }
+
+      if (!st.running && LAB_TIMER) {
+        clearInterval(LAB_TIMER);
+        LAB_TIMER = null;
+      }
+    }
+
+    /* ==================== PAGE 4: LIVE 3-NODE CLUSTER + 24-PARTITION GRID ==================== */
+    function workerColorClass(wid) {
+      if (!wid) return "";
+      if (wid.includes("Abubakar") || wid.includes("W1")) return "w1";
+      if (wid.includes("Ahmad") || wid.includes("W2")) return "w2";
+      if (wid.includes("Umer") || wid.includes("W3")) return "w3";
+      return "w1";
+    }
+
+    function renderClusterPartitions(liveParts) {
+      const metaParts = (DATASET && DATASET.partitions) ? DATASET.partitions : [];
+      const liveMap = {};
+      (liveParts || []).forEach((p) => { liveMap[p.pid] = p; });
+
+      const tiles = [];
+      for (let i = 0; i < 24; i++) {
+        const pid = String(i).padStart(2, "0");
+        const lp = liveMap[i];
+        const mp = metaParts[i];
+        const basketsTxt = mp ? fmtM(mp.num_baskets) + " bsk" : "~385k bsk";
+        let cls = "";
+        let ownerTxt = "Idle";
+        let stateTxt = "PENDING";
+        let reassigned = false;
+        if (lp) {
+          const activePass2 = lp.p2_state !== "PENDING";
+          const st = activePass2 ? lp.p2_state : lp.p1_state;
+          const wk = activePass2 ? lp.p2_worker : lp.p1_worker;
+          const att = activePass2 ? lp.p2_attempts : lp.p1_attempts;
+          cls = workerColorClass(wk);
+          if (st === "RUNNING") cls += " running";
+          if (att > 1 || lp.p1_attempts > 1 || lp.p2_attempts > 1) {
+            cls += " reassigned";
+            reassigned = true;
+          }
+          ownerTxt = wk ? wk.replace("W1_", "W1 ").replace("W2_", "W2 ").replace("W3_", "W3 ") : "Queue";
+          stateTxt = (activePass2 ? "P2 " : "P1 ") + st;
+        }
+        tiles.push(`<div class="part-tile ${cls}">
+          <div class="part-head"><span>P${pid}</span><span style="font-size:10px;">${reassigned ? "REASSIGNED" : stateTxt}</span></div>
+          <div class="part-sub"><strong>${ownerTxt}</strong></div>
+          <div class="part-sub">${basketsTxt}</div>
+        </div>`);
+      }
+      document.getElementById("cl-part-grid").innerHTML = tiles.join("");
+    }
+
+    async function startCluster() {
+      const mode = document.getElementById("cl-mode").value;
+      const threads = Number(document.getElementById("cl-threads").value);
+      const res = await fetch("/api/cluster/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode, threads }),
+      });
+      const data = await res.json();
+      if (!data.ok) { alert(data.error || "Could not start cluster."); return; }
+      pollCluster();
+      if (!CLUSTER_TIMER) CLUSTER_TIMER = setInterval(pollCluster, 550);
+    }
+
+    async function killWorker3() {
+      const res = await fetch("/api/cluster/kill", { method: "POST" });
+      const data = await res.json();
+      if (!data.ok) alert(data.error || "Worker 3 is not running.");
+      pollCluster();
+    }
+
+    async function stopCluster() {
+      await fetch("/api/cluster/stop", { method: "POST" });
+      pollCluster();
+    }
+
+    async function pollCluster() {
+      const res = await fetch("/api/cluster/status");
+      const st = await res.json();
+
+      const p1 = st.pass1_done || 0, p1t = st.pass1_total || 24;
+      const p2 = st.pass2_done || 0, p2t = st.pass2_total || 24;
+      document.getElementById("p1-txt").textContent = `${p1} / ${p1t}`;
+      document.getElementById("p1-bar").style.width = `${(100 * p1) / p1t}%`;
+      document.getElementById("p2-txt").textContent = `${p2} / ${p2t}`;
+      document.getElementById("p2-bar").style.width = `${(100 * p2) / p2t}%`;
+      document.getElementById("cl-elapsed").textContent = `${Number(st.elapsed_s || 0).toFixed(1)}s`;
+      document.getElementById("cl-traffic").textContent = `${((st.bytes_total || 0) / (1024 * 1024)).toFixed(2)} MB`;
+      document.getElementById("cl-fails").textContent = (st.failures || []).length;
+      document.getElementById("cl-dups").textContent = st.duplicates_ignored || 0;
+
+      document.getElementById("btn-start").disabled = st.running;
+      document.getElementById("btn-stop").disabled = !st.running;
+      document.getElementById("btn-kill").disabled = !st.running || st.mode !== "local" || st.worker3_killed;
+
+      const badge = document.getElementById("cl-state-badge");
+      if (st.running) {
+        badge.className = "badge badge-amber";
+        badge.textContent = st.worker3_killed ? "Recovering After Crash..." : "Cluster Running Live";
+      } else if (st.verified_ok === true) {
+        badge.className = "badge badge-green";
+        badge.textContent = "DONE — 100% EXACT MATCH";
+      } else if (st.verified_ok === false) {
+        badge.className = "badge badge-red";
+        badge.textContent = "Stopped / Failed";
+      } else {
+        badge.className = "badge badge-gray";
+        badge.textContent = "Idle — Ready";
+      }
+
+      const banner = document.getElementById("cl-verify-banner");
+      if (!st.running && st.verified_msg) {
+        banner.style.display = "block";
+        banner.className = st.verified_ok ? "callout green" : "callout amber";
+        banner.innerHTML = `<strong>${st.verified_ok ? "EXACT VERIFICATION PASSED:" : "Run Ended:"}</strong> ${st.verified_msg}`;
+      } else {
+        banner.style.display = "none";
+      }
+
+      // Live 24-partition grid
+      renderClusterPartitions(st.partitions || []);
+
+      // Worker cards
+      const workers = st.workers || {};
+      const wKeys = Object.keys(workers).sort();
+      if (wKeys.length) {
+        document.getElementById("worker-cards").innerHTML = wKeys.map((wid) => {
+          const w = workers[wid];
+          const alive = w.alive;
+          return `<div class="worker-card ${alive ? "alive" : "dead"}">
+            <h4>${wid} <span class="badge ${alive ? "badge-green" : "badge-red"}">${alive ? "ALIVE" : "DEAD (Reassigned)"}</span></h4>
+            <p style="margin:0;font-size:12.5px;color:var(--muted);">
+              Host: <strong>${w.hostname}</strong> · OpenMP: <strong>${w.threads}T</strong><br/>
+              Partitions Completed: <strong>${w.tasks_completed}</strong>
+            </p>
+          </div>`;
+        }).join("");
+      }
+
+      if ((st.logs || []).length) {
+        const box = document.getElementById("cl-logs");
+        box.innerHTML = st.logs.map((line) => {
+          const esc = line.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+          if (esc.includes("FAULT") || esc.includes("DEAD") || esc.includes("REASSIGN")) return `<span class="err">${esc}</span>`;
+          if (esc.includes("PASS") || esc.includes("COMPLETE")) return `<span class="ok">${esc}</span>`;
+          return esc;
+        }).join("\n");
+        box.scrollTop = box.scrollHeight;
+      }
+
+      if (!st.running && CLUSTER_TIMER) {
+        clearInterval(CLUSTER_TIMER);
+        CLUSTER_TIMER = null;
+      }
+    }
+
+    /* ==================== PAGE 5: ENRICHED SHOPPING RULES ==================== */
+    function setRuleType(t) {
+      RULE_TYPE = t;
+      document.getElementById("tab-prod").classList.toggle("active", t === "product");
+      document.getElementById("tab-cat").classList.toggle("active", t === "category");
+      loadRules();
+    }
+
+    async function loadRules() {
+      const q = document.getElementById("rule-search").value;
+      const min_lift = document.getElementById("rule-lift").value;
+      const params = new URLSearchParams({ type: RULE_TYPE, q, min_lift, limit: "120" });
+      const res = await fetch("/api/rules?" + params.toString());
+      const data = await res.json();
+      const tbody = document.getElementById("rules-tbody");
+      tbody.dataset.loaded = "1";
+      document.getElementById("rule-count").textContent = `Showing ${data.rows.length} of ${fmt(data.matched)} matched (${fmt(data.total)} total)`;
+      if (!data.rows.length) {
+        tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--subtle);padding:20px;">No rules matched your search. Try "apple", "samsung", "smartphone", or "shoes".</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = data.rows.map((r) => {
+        if (RULE_TYPE === "category") {
+          return `<tr>
+            <td><strong>${r.antecedent}</strong></td>
+            <td><strong>${r.consequent}</strong></td>
+            <td class="num">${fmt(r.support)}</td>
+            <td class="num">${(r.confidence * 100).toFixed(2)}%</td>
+            <td class="num"><span class="badge badge-purple">${r.lift}x</span></td>
+          </tr>`;
+        }
+        return `<tr>
+          <td>
+            <div class="prod-pill">
+              <strong>${(r.ant_brand || "Unbranded").toUpperCase()} · ${r.ant_category || ""} ${r.ant_price ? "— " + fmtMoney(r.ant_price) : ""}</strong>
+              <small>product_id: ${r.antecedent}</small>
+            </div>
+          </td>
+          <td>
+            <div class="prod-pill">
+              <strong>${(r.cons_brand || "Unbranded").toUpperCase()} · ${r.cons_category || ""} ${r.cons_price ? "— " + fmtMoney(r.cons_price) : ""}</strong>
+              <small>product_id: ${r.consequent}</small>
+            </div>
+          </td>
+          <td class="num">${fmt(r.support)}</td>
+          <td class="num">${(r.confidence * 100).toFixed(2)}%</td>
+          <td class="num"><span class="badge badge-purple">${r.lift}x</span></td>
+        </tr>`;
+      }).join("");
+    }
+    document.getElementById("rule-search").addEventListener("keydown", (e) => { if (e.key === "Enter") loadRules(); });
+
+    /* ==================== PAGE 7: VIVA FLASHCARDS ==================== */
+    function filterViva(owner, btn) {
+      VIVA_OWNER = owner;
+      btn.parentElement.querySelectorAll(".subtab").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      renderViva();
+    }
+
+    function renderViva() {
+      const list = document.getElementById("viva-list");
+      const q = (document.getElementById("viva-search").value || "").toLowerCase();
+      const cards = (OVERVIEW?.viva || []).filter((c) => {
+        if (VIVA_OWNER !== "all" && !c.owner.includes(VIVA_OWNER)) return false;
+        if (q && !c.question.toLowerCase().includes(q) && !c.answer.toLowerCase().includes(q)) return false;
+        return true;
+      });
+      list.innerHTML = cards.map((c) => {
+        const cls = c.owner.includes("Abubakar") ? "badge-blue" : c.owner.includes("Ahmad") ? "badge-green" : "badge-purple";
+        return `<details class="viva-item">
+          <summary><span class="badge ${cls}">${c.owner.split(" ")[0]} · ${c.num}</span> ${c.question}</summary>
+          <p class="viva-ans">${c.answer}</p>
+        </details>`;
+      }).join("");
+    }
+
+    // Boot
+    loadOverview();
+    loadDataset();
+  </script>
 </body>
 </html>
