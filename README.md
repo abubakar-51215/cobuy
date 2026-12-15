@@ -26,7 +26,7 @@ All three members contribute code from their own Git accounts and run benchmarks
 | :--- | :--- | :--- | :--- | :--- |
 | **Master + Worker** | Abubakar | 233534 | Intel Core i5-1145G7 (4C / 8T), 16 GB RAM, Windows 11 Pro, MinGW-w64 `g++ 16.2.0` | C++ OpenMP kernel, scheduling, race & false-sharing analysis, thread benchmarks |
 | **Worker** | Muhammad Ahmad Ijaz | 233566 | MECHREVO — AMD Ryzen 5 7430U (6C / 12T), 16 GB RAM, 256 GB SSD, Windows 11 (64-bit) | Data preprocessing, sequential baseline, correctness tests, scaling evaluation |
-| **Worker** | Muhammad Umer | 233538 | Dell Latitude 7400 — Intel Core i7 8th Gen (4C / 8T), 16 GB RAM, 512 GB SSD *(OS verified via `env_check.py`)* | TCP master-worker protocol, heartbeats, task reassignment, checkpointing, failure demo |
+| **Worker** | Muhammad Umer | 233538 | Dell Latitude 7400 — Intel Core i7 8th Gen (4C / 8T), 16 GB RAM, 512 GB SSD, Windows 11 Pro | TCP master-worker protocol, heartbeats, task reassignment, checkpointing, failure demo |
 
 ---
 

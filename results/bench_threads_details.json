@@ -1,0 +1,69 @@
+{
+  "hardware": {
+    "hostname": "Abubakar",
+    "os": "Microsoft Windows 11 Pro",
+    "machine": "AMD64",
+    "python_version": "3.14.7",
+    "cpu_model": "11th Gen Intel(R) Core(TM) i5-1145G7 @ 2.60GHz",
+    "physical_cores": 4,
+    "logical_threads": 8,
+    "ram_gb": 15.69
+  },
+  "schedule": "dynamic(1024)",
+  "load_partitions_s": 1.4367,
+  "count_singles_s": 1.4451,
+  "summary": [
+    {
+      "threads": 1,
+      "physical_cores": 4,
+      "median_compute_s": 6.301,
+      "median_reduce_s": 0.0,
+      "median_kernel_s": 6.301,
+      "kernel_speedup": 1.0,
+      "efficiency_vs_threads_pct": 100.0,
+      "efficiency_vs_phys_cores_pct": 100.0,
+      "karp_flatt_e": 0.0,
+      "median_e2e_s": 9.3159,
+      "e2e_speedup": 1.0
+    },
+    {
+      "threads": 2,
+      "physical_cores": 4,
+      "median_compute_s": 3.034,
+      "median_reduce_s": 0.025,
+      "median_kernel_s": 3.058,
+      "kernel_speedup": 2.06,
+      "efficiency_vs_threads_pct": 103.02,
+      "efficiency_vs_phys_cores_pct": 103.02,
+      "karp_flatt_e": -0.0294,
+      "median_e2e_s": 6.1073,
+      "e2e_speedup": 1.525
+    },
+    {
+      "threads": 4,
+      "physical_cores": 4,
+      "median_compute_s": 1.624,
+      "median_reduce_s": 0.025,
+      "median_kernel_s": 1.648,
+      "kernel_speedup": 3.823,
+      "efficiency_vs_threads_pct": 95.59,
+      "efficiency_vs_phys_cores_pct": 95.59,
+      "karp_flatt_e": 0.0154,
+      "median_e2e_s": 4.7259,
+      "e2e_speedup": 1.971
+    },
+    {
+      "threads": 8,
+      "physical_cores": 4,
+      "median_compute_s": 1.075,
+      "median_reduce_s": 0.038,
+      "median_kernel_s": 1.111,
+      "kernel_speedup": 5.671,
+      "efficiency_vs_threads_pct": 70.89,
+      "efficiency_vs_phys_cores_pct": 141.79,
+      "karp_flatt_e": 0.0587,
+      "median_e2e_s": 4.3501,
+      "e2e_speedup": 2.142
+    }
+  ]
+}

@@ -9,7 +9,7 @@ Every deviation or extension from the submitted Part 1 Design Report is recorded
 - **Updated Assignment & Hardware:**
   - **Master + Worker:** Abubakar (233534) — Intel Core i5-1145G7 (**4 physical cores / 8 threads**), 16 GB RAM, Windows 11 Pro.
   - **Worker 2:** Muhammad Ahmad Ijaz (233566) — MECHREVO AMD Ryzen 5 7430U (**6 physical cores / 12 threads**), 16 GB RAM, 256 GB SSD, Windows 11 (64-bit).
-  - **Worker 3:** Muhammad Umer (233538) — Dell Latitude 7400 Intel Core i7 8th Gen (**4 physical cores / 8 threads**), 16 GB RAM, 512 GB SSD (exact model/OS logged via `env_check.py`).
+  - **Worker 3:** Muhammad Umer (233538) — Dell Latitude 7400 Intel Core i7 8th Gen (**4 physical cores / 8 threads**), 16 GB RAM, 512 GB SSD, Windows 11 Pro.
   - **Total Cluster Cores:** 4 + 6 + 4 = **14 physical cores (28 logical threads)**.
 - **Reason:** The 5.28 GB raw dataset (`2019-Oct.csv`), MinGW-w64 `g++ 16.2.0` OpenMP toolchain, and primary build environment are hosted on Abubakar's laptop. Because the cluster is heterogeneous (6-core Ryzen + two 4-core Intel laptops), per-laptop timings differ naturally, which directly exercises our dynamic 24-partition pull queue (largest partitions first).
 - **Impact on Architecture:** None. The three-laptop Master + Worker architecture (1 Master+Worker + 2 Workers over TCP port 5000) is unchanged.

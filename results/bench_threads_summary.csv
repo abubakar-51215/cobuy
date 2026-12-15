@@ -1,0 +1,5 @@
+threads,physical_cores,median_compute_s,median_reduce_s,median_kernel_s,kernel_speedup,efficiency_vs_threads_pct,efficiency_vs_phys_cores_pct,karp_flatt_e,median_e2e_s,e2e_speedup
+1,4,6.301,0.0,6.301,1.0,100.0,100.0,0.0,9.3159,1.0
+2,4,3.034,0.025,3.058,2.06,103.02,103.02,-0.0294,6.1073,1.525
+4,4,1.624,0.025,1.648,3.823,95.59,95.59,0.0154,4.7259,1.971
+8,4,1.075,0.038,1.111,5.671,70.89,141.79,0.0587,4.3501,2.142
