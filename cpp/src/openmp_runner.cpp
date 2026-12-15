@@ -198,80 +198,109 @@ static int run_test_tiny() {
     return ok ? 0 : 1;
 }
 
+static double min_of(const std::vector<double>& v) {
+    return *std::min_element(v.begin(), v.end());
+}
+
 static int run_bench_threads(const fs::path& parts_dir, int repeats, int phys_cores, double support) {
-    std::cout << "=== Benchmark: Thread Scaling (sequential baseline + OpenMP 1/2/4/8 threads, "
-              << repeats << " repeats, physical cores = " << phys_cores << ") ===\n";
+    const char* env_bind = std::getenv("OMP_PROC_BIND");
+    const char* env_places = std::getenv("OMP_PLACES");
+    const std::string bind_str = env_bind ? env_bind : "unset";
+    const std::string places_str = env_places ? env_places : "unset";
+
+    std::cout << "=== Benchmark: Interleaved Thread Scaling (warm-up + " << repeats
+              << " round-robin repeats: seq, 1T, 2T, 4T, 8T; physical cores = " << phys_cores
+              << "; OMP_PROC_BIND=" << bind_str << ", OMP_PLACES=" << places_str << ") ===\n";
 
     Timer t_l;
     auto paths = list_partition_paths(parts_dir, 0);
     std::vector<PartitionData> parts;
     for (const auto& p : paths) parts.push_back(load_partition(p));
-    const double load_s = t_l.elapsed();
+    const double load_once_s = t_l.elapsed();
     auto all = concat_partitions(parts);
 
-    std::ofstream raw("results/bench_threads_raw.csv");
-    raw << "engine,threads,run_idx,singles_s,pairs_compute_s,reduce_s,decode_rules_s,compute_total_s,e2e_s\n";
+    // Untimed warm-up run to stabilize CPU clocks, caches, and OS page tables
+    (void)execute_openmp_loaded(all, support, std::min(4, phys_cores), 1, 1024);
 
-    // Sequential baseline T1 measured in the same process, same data, same repeats
+    std::ofstream raw("results/bench_threads_raw.csv");
+    raw << "engine,threads,run_idx,load_once_s,singles_s,pairs_compute_s,reduce_s,decode_rules_s,compute_total_s,e2e_s\n";
+
+    const std::vector<int> thread_list = {1, 2, 4, 8};
     std::vector<double> seq_e2e, seq_singles, seq_pairs;
+    std::map<int, std::vector<double>> s_v, c_v, r_v, k_v, e_v;
+
+    // Interleaved round-robin execution eliminates thermal/ordering drift between configs
     for (int rep = 1; rep <= repeats; ++rep) {
         auto s = run_sequential_core(parts, support);
-        const double comp = s.singles_s + s.pairs_s + s.decode_s + s.rules_s;
-        seq_e2e.push_back(load_s + comp);
+        const double scomp = s.singles_s + s.pairs_s + s.decode_s + s.rules_s;
+        seq_e2e.push_back(load_once_s + scomp);
         seq_singles.push_back(s.singles_s);
         seq_pairs.push_back(s.pairs_s);
         raw << "sequential,1," << rep << "," << std::fixed << std::setprecision(4)
-            << s.singles_s << "," << s.pairs_s << ",0.0000," << (s.decode_s + s.rules_s) << ","
-            << comp << "," << (load_s + comp) << "\n";
-    }
-    const double t1_seq = median_of(seq_e2e);
-    const double t1_seq_pairs = median_of(seq_pairs);
-    std::cout << "  Sequential baseline: E2E=" << std::setprecision(3) << t1_seq
-              << "s (singles=" << median_of(seq_singles) << "s, pairs=" << t1_seq_pairs << "s, load=" << load_s << "s)\n";
+            << load_once_s << "," << s.singles_s << "," << s.pairs_s << ",0.0000,"
+            << (s.decode_s + s.rules_s) << "," << scomp << "," << (load_once_s + scomp) << "\n";
 
-    std::ofstream sum("results/bench_threads_summary.csv");
-    sum << "threads,physical_cores,median_singles_s,median_compute_s,median_reduce_s,median_kernel_s,"
-           "kernel_speedup,efficiency_vs_threads_pct,efficiency_vs_phys_cores_pct,karp_flatt_e,"
-           "median_e2e_s,e2e_speedup,seq_median_e2e_s,speedup_vs_seq,efficiency_vs_seq_phys_pct\n";
-
-    double t1_kernel = 0.0, t1_e2e = 0.0;
-    for (int th : {1, 2, 4, 8}) {
-        std::vector<double> s_v, c_v, r_v, k_v, e_v;
-        for (int rep = 1; rep <= repeats; ++rep) {
+        for (int th : thread_list) {
             auto res = execute_openmp_loaded(all, support, th, 1, 1024);
             const double ks = res.comp_s + res.red_s;
-            const double e2e = load_s + res.total_s;
-            s_v.push_back(res.singles_s);
-            c_v.push_back(res.comp_s);
-            r_v.push_back(res.red_s);
-            k_v.push_back(ks);
-            e_v.push_back(e2e);
+            const double e2e = load_once_s + res.total_s;
+            s_v[th].push_back(res.singles_s);
+            c_v[th].push_back(res.comp_s);
+            r_v[th].push_back(res.red_s);
+            k_v[th].push_back(ks);
+            e_v[th].push_back(e2e);
             raw << "openmp," << th << "," << rep << "," << std::fixed << std::setprecision(4)
-                << res.singles_s << "," << res.comp_s << "," << res.red_s << ","
+                << load_once_s << "," << res.singles_s << "," << res.comp_s << "," << res.red_s << ","
                 << (res.decode_s + res.rules_s) << "," << res.total_s << "," << e2e << "\n";
         }
-        const double ms = median_of(s_v), mc = median_of(c_v), mr = median_of(r_v);
-        const double mk = median_of(k_v), me = median_of(e_v);
+    }
+
+    const double t1_seq_med = median_of(seq_e2e);
+    const double t1_seq_min = min_of(seq_e2e);
+    std::cout << "  Sequential baseline: median E2E=" << std::setprecision(3) << t1_seq_med
+              << "s (min=" << t1_seq_min << "s | singles=" << median_of(seq_singles)
+              << "s, pairs=" << median_of(seq_pairs) << "s, load_once=" << load_once_s << "s)\n";
+
+    std::ofstream sum("results/bench_threads_summary.csv");
+    sum << "threads,physical_cores,omp_proc_bind,omp_places,load_once_s,median_singles_s,median_compute_s,median_reduce_s,"
+           "min_kernel_s,median_kernel_s,kernel_speedup,efficiency_vs_threads_pct,efficiency_vs_phys_cores_pct,"
+           "karp_flatt_e,smt_note,min_e2e_s,median_e2e_s,e2e_speedup,seq_min_e2e_s,seq_median_e2e_s,"
+           "min_speedup_vs_seq,speedup_vs_seq,efficiency_vs_seq_phys_pct\n";
+
+    double t1_kernel = 0.0, t1_e2e = 0.0;
+    for (int th : thread_list) {
+        const double ms = median_of(s_v[th]), mc = median_of(c_v[th]), mr = median_of(r_v[th]);
+        const double mk = median_of(k_v[th]), mink = min_of(k_v[th]);
+        const double me = median_of(e_v[th]), mine = min_of(e_v[th]);
         if (th == 1) { t1_kernel = mk; t1_e2e = me; }
         const double spd_k = t1_kernel / mk;
         const double spd_e = t1_e2e / me;
-        const double spd_seq = t1_seq / me;
+        const double spd_seq_med = t1_seq_med / me;
+        const double spd_seq_min = t1_seq_min / mine;
         const int p_phys = std::min(th, phys_cores);
         const double eff_t = 100.0 * spd_k / th;
         const double eff_p = 100.0 * spd_k / p_phys;
-        const double eff_seq = 100.0 * spd_seq / p_phys;
-        // Karp-Flatt uses the number of PHYSICAL cores actually available (p = min(threads, cores))
-        const double kf = (p_phys > 1) ? ((1.0 / spd_k) - (1.0 / p_phys)) / (1.0 - (1.0 / p_phys)) : 0.0;
+        const double eff_seq = 100.0 * spd_seq_med / p_phys;
+        // Karp-Flatt computed with p = number of OpenMP threads (mathematically valid when SMT > phys_cores)
+        const double kf = (th > 1) ? ((1.0 / spd_k) - (1.0 / th)) / (1.0 - (1.0 / th)) : 0.0;
+        const std::string smt_note = (th > phys_cores)
+            ? (spd_k > phys_cores ? "SMT_latency_hiding_exceeds_phys_cores" : "SMT_logical_threads")
+            : "physical_cores";
 
-        sum << th << "," << phys_cores << "," << std::fixed << std::setprecision(4)
-            << ms << "," << mc << "," << mr << "," << mk << "," << std::setprecision(3) << spd_k << ","
-            << std::setprecision(2) << eff_t << "," << eff_p << "," << std::setprecision(4) << kf << ","
-            << me << "," << std::setprecision(3) << spd_e << "," << std::setprecision(4) << t1_seq << ","
-            << std::setprecision(3) << spd_seq << "," << std::setprecision(2) << eff_seq << "\n";
-        std::cout << "  " << th << "T: singles=" << std::setprecision(3) << ms << "s kernel=" << mk
-                  << "s (" << spd_k << "x vs 1T) E2E=" << me << "s (" << spd_seq << "x vs sequential, "
-                  << std::setprecision(1) << eff_seq << "% of " << p_phys << " cores) KF(p=" << p_phys
-                  << ")=" << std::setprecision(4) << kf << "\n";
+        sum << th << "," << phys_cores << "," << bind_str << "," << places_str << ","
+            << std::fixed << std::setprecision(4) << load_once_s << ","
+            << ms << "," << mc << "," << mr << "," << mink << "," << mk << ","
+            << std::setprecision(3) << spd_k << "," << std::setprecision(2) << eff_t << "," << eff_p << ","
+            << std::setprecision(4) << kf << "," << smt_note << ","
+            << mine << "," << me << "," << std::setprecision(3) << spd_e << ","
+            << std::setprecision(4) << t1_seq_min << "," << t1_seq_med << ","
+            << std::setprecision(3) << spd_seq_min << "," << spd_seq_med << ","
+            << std::setprecision(2) << eff_seq << "\n";
+        std::cout << "  " << th << "T: singles=" << std::setprecision(3) << ms
+                  << "s kernel=" << mk << "s (min=" << mink << "s, " << spd_k << "x vs 1T)"
+                  << " E2E=" << me << "s (min=" << mine << "s, med=" << spd_seq_med
+                  << "x / min=" << spd_seq_min << "x vs seq, " << std::setprecision(1) << eff_seq
+                  << "% of " << p_phys << "C) KF(p=" << th << ")=" << std::setprecision(4) << kf << "\n";
     }
     return 0;
 }
