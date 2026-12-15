@@ -1,0 +1,45 @@
+{
+  "mode": "openmp_cpp",
+  "num_threads": 8,
+  "schedule": "guided",
+  "chunk_size": 64,
+  "partitions_used": 24,
+  "basket_cap": 0,
+  "total_baskets": 9242653,
+  "support_ratio": 0.0001,
+  "min_support_count": 925,
+  "frequent_items_count": 4551,
+  "frequent_pairs_count": 3356,
+  "rules_count": 6712,
+  "pair_checks_total": 36413234,
+  "pair_checks_per_thread": [
+    4604299,
+    3567463,
+    5479302,
+    4570234,
+    3429940,
+    5187352,
+    4070874,
+    5503770
+  ],
+  "timings_sec": {
+    "load_partitions": 0.1933,
+    "count_singles": 0.2699,
+    "kernel_compute": 0.391,
+    "kernel_reduce": 0.024,
+    "count_pairs_total": 0.5871,
+    "make_rules": 0.0059,
+    "write_output": 0.0266,
+    "total": 1.0827
+  },
+  "hardware": {
+    "hostname": "Abubakar",
+    "os": "Microsoft Windows 11 Pro",
+    "machine": "AMD64",
+    "python_version": "3.14.7",
+    "cpu_model": "11th Gen Intel(R) Core(TM) i5-1145G7 @ 2.60GHz",
+    "physical_cores": 4,
+    "logical_threads": 8,
+    "ram_gb": 15.69
+  }
+}

@@ -87,10 +87,25 @@ Copies of `data/partitions/` (~179 MB total) are placed locally on all three lap
 ### Step 4: Run correctness unit test & sequential baseline (Phase 2B)
 ```bash
 python -m tests.test_tiny
-python -m src.baseline.sequential --support 0.0001 --out results/baseline_full
+python -m src.baseline.sequential --support 0.0001 --out results/baseline_full --profile
 ```
 
-*(Commands for the OpenMP kernel, scheduling/race/false-sharing benchmarks, distributed cluster, failure demo, and GUI are added as each phase completes.)*
+### Step 5: Build & verify C++ OpenMP shared-memory kernel (Phase 2C)
+Windows:
+```bat
+src\kernel\build.bat
+```
+Linux:
+```bash
+bash src/kernel/build.sh
+```
+Run threaded kernel and verify exact match against the sequential baseline:
+```bash
+python -m src.kernel.wrapper --threads 8 --schedule guided --out results/threaded_full
+python -m tests.test_equal --ref results/baseline_full --cand results/threaded_full
+```
+
+*(Commands for scheduling/race/false-sharing benchmarks, distributed cluster, failure demo, and GUI are added as each phase completes.)*
 
 ---
 
