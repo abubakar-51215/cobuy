@@ -13,7 +13,7 @@ CoBuy mines exact frequent single items, frequent product pairs (`k = 2`), and a
 - **Shared-Memory Parallelism:** Native C++17 OpenMP kernel (`src/kernel/count_pairs.cpp`) compiled into a shared library (`count_pairs.dll` / `libcount_pairs.so`) and invoked via Python `ctypes` with genuine `static`, `dynamic`, and `guided` scheduling, per-thread private triangular tables + parallel reduction, and `alignas(64)` false-sharing elimination.
 - **Distributed Two-Pass SON:** Custom Python TCP Master-Worker (`src/cluster/`, port 5000, length-prefixed JSON) over **24 deterministic partitions** (`blake2b` 64-bit session hash `mod 24`) with dynamic largest-partition-first scheduling.
 - **Fault Tolerance:** Background worker heartbeats (every 2 s, 6 s timeout), automatic task reassignment on crash-stop failure, first-result-wins duplicate suppression, and atomic Master checkpointing with `--resume`.
-- **Complexity Extensions & Live GUI:** PCY Pass-1 hash-bucket filter, category-level market basket rules (`category_code`), basket-size cap skew analysis, and a Tkinter Live Cluster Control Center & Rules Explorer (`src/gui/app.py`).
+- **Complexity Extensions & Interactive Web Dashboard:** PCY Pass-1 hash-bucket filter, category-level market basket rules (`category_code`), basket-size cap skew analysis, and a clean 6-page browser-based Web Dashboard (`src/web/server.py`, plus optional desktop Tkinter launcher `src/gui/app.py`).
 
 ---
 
@@ -21,7 +21,7 @@ CoBuy mines exact frequent single items, frequent product pairs (`k = 2`), and a
 
 | Node Role | Member | Roll No. | Hardware Specs | Owned Modules |
 | :--- | :--- | :--- | :--- | :--- |
-| **Master + Worker** | Abubakar | 233534 | Intel Core i5-1145G7 (4C / 8T), 16 GB RAM, Windows 11 Pro, MinGW-w64 `g++ 16.2.0` | `src/kernel/`, `bench/run_sched.py`, `run_race_and_false_sharing.py`, `run_threads.py`, `src/gui/` |
+| **Master + Worker** | Abubakar | 233534 | Intel Core i5-1145G7 (4C / 8T), 16 GB RAM, Windows 11 Pro, MinGW-w64 `g++ 16.2.0` | `src/kernel/`, `bench/run_sched.py`, `run_race_and_false_sharing.py`, `run_threads.py`, `src/web/`, `src/gui/` |
 | **Worker 2** | Muhammad Ahmad Ijaz | 233566 | MECHREVO AMD Ryzen 5 7430U (6C / 12T), 16 GB RAM, 256 GB SSD, Windows 11 (64-bit) | `src/preprocess/`, `src/common/`, `src/baseline/`, `tests/test_tiny.py`, `test_equal.py`, `bench/run_scaling.py`, `run_extensions.py` |
 | **Worker 3** | Muhammad Umer | 233538 | Dell Latitude 7400 Intel Core i7 8th Gen (4C / 8T), 16 GB RAM, 512 GB SSD, Windows 11 Pro | `src/common/protocol.py`, `src/cluster/`, `tests/test_fault.py`, `demo_failure.py`, `bench/net_probe.py`, `docs/NETWORK_SETUP.md` |
 
@@ -74,8 +74,11 @@ python -m bench.run_scaling --local-cluster --repeats 3 --threads-per-worker 2
 python -m bench.run_extensions
 python -m bench.make_part3_figures
 
-# 8. Launch Live Cluster Control Center & Market Basket Rules Explorer GUI
-python -m src.gui.app
+# 8. Launch the Interactive Multi-Page Web Dashboard (opens http://127.0.0.1:8080 in your browser)
+python -m src.web.server
+
+# (Optional) Desktop Tkinter launcher:
+# python -m src.gui.app
 ```
 
 For connecting all three physical laptops over a Windows 11 Mobile Hotspot / Wi-Fi router, follow **[docs/NETWORK_SETUP.md](docs/NETWORK_SETUP.md)**.  
