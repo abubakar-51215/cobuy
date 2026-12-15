@@ -1,0 +1,62 @@
+[
+  {
+    "scenario": "healthy_3workers",
+    "wall_s": 7.679,
+    "overhead_vs_healthy_pct": 0.0,
+    "failures_detected": 0,
+    "detection_time_s": 0.0,
+    "duplicates_ignored": 0,
+    "resumed_done_tasks": 0,
+    "traffic_mb": 3.836,
+    "comm_share_pct": 233.27,
+    "exact_match": true
+  },
+  {
+    "scenario": "fail_pass1",
+    "wall_s": 7.82,
+    "overhead_vs_healthy_pct": 1.84,
+    "failures_detected": 1,
+    "detection_time_s": 0.001,
+    "duplicates_ignored": 0,
+    "resumed_done_tasks": 0,
+    "traffic_mb": 3.68,
+    "comm_share_pct": 175.23,
+    "exact_match": true
+  },
+  {
+    "scenario": "fail_pass2",
+    "wall_s": 7.652,
+    "overhead_vs_healthy_pct": -0.35,
+    "failures_detected": 1,
+    "detection_time_s": 0.001,
+    "duplicates_ignored": 0,
+    "resumed_done_tasks": 0,
+    "traffic_mb": 3.836,
+    "comm_share_pct": 192.16,
+    "exact_match": true
+  },
+  {
+    "scenario": "late_duplicate",
+    "wall_s": 14.665,
+    "overhead_vs_healthy_pct": 90.98,
+    "failures_detected": 1,
+    "detection_time_s": 6.124,
+    "duplicates_ignored": 1,
+    "resumed_done_tasks": 0,
+    "traffic_mb": 3.945,
+    "comm_share_pct": 342.14,
+    "exact_match": true
+  },
+  {
+    "scenario": "master_checkpoint_resume",
+    "wall_s": 11.859,
+    "overhead_vs_healthy_pct": 54.44,
+    "failures_detected": 0,
+    "detection_time_s": 0.0,
+    "duplicates_ignored": 0,
+    "resumed_done_tasks": 12,
+    "traffic_mb": 2.609,
+    "comm_share_pct": 219.75,
+    "exact_match": true
+  }
+]
