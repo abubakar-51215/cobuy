@@ -1,7 +1,7 @@
 scenario,repeats,threads_per_worker,power_source,power_plan,wall_s,min_wall_s,overhead_vs_healthy_pct,failures_detected,detected_at_s,detection_latency_s,max_detection_latency_s,duplicates_ignored,resumed_done_tasks,traffic_mb,comm_share_pct,exact_match
-healthy_3workers,5,1,Battery,Balanced,7.270,6.917,0.0,0,0.000,0.000,0.000,0,0,3.832,4.25,True
-fail_pass1_25pct,5,1,Battery,Balanced,9.333,9.123,28.4,1,2.096,0.001,0.001,0,0,3.677,3.68,True
-fail_mid_50pct,5,1,Battery,Balanced,8.170,7.986,12.4,1,4.294,0.001,0.001,0,0,3.832,2.98,True
-fail_pass2_75pct,5,1,Battery,Balanced,7.660,7.540,5.4,1,5.272,0.001,0.001,0,0,3.832,2.66,True
-late_duplicate_gt5_5s,5,1,Battery,Balanced,9.487,9.469,30.5,1,5.799,5.566,5.577,1,0,3.942,2.92,True
-master_checkpoint_resume,5,1,Battery,Balanced,7.301,7.242,0.4,0,0.000,0.000,0.000,0,13,3.629,6.87,True
+healthy_3workers,5,1,AC,Best performance,2.407,2.181,0.0,0,0.000,0.000,0.000,0,0,3.830,4.48,True
+fail_pass1_25pct,5,1,AC,Best performance,3.119,2.958,29.6,1,0.907,0.000,0.000,0,0,3.675,3.61,True
+fail_mid_50pct,5,1,AC,Best performance,2.937,2.890,22.0,1,1.728,0.000,0.000,0,0,3.831,2.98,True
+fail_pass2_75pct,5,1,AC,Best performance,2.792,2.646,16.0,1,2.123,0.000,0.000,0,0,3.831,2.49,True
+late_duplicate_gt5_5s,5,1,AC,Best performance,7.275,6.989,202.3,1,5.826,5.551,5.602,1,0,3.972,2.02,True
+master_checkpoint_resume,5,1,AC,Best performance,3.352,2.966,39.3,0,0.000,0.000,0.000,0,14,3.628,6.33,True

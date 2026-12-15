@@ -1,4 +1,4 @@
 env,power_source,power_plan,workers,threads_per_worker,partitions,min_wall_s,median_wall_s,time_growth_pct,scaled_speedup,weak_efficiency_pct,traffic_mb
-single_host_loopback,Battery,Balanced,1,1,8,5.960,6.089,0.0,1.000,100.0,1.231
-single_host_loopback,Battery,Balanced,2,1,16,6.404,6.407,5.2,1.901,95.0,2.516
-single_host_loopback,Battery,Balanced,3,1,24,6.697,6.806,11.8,2.684,89.5,3.831
+single_host_loopback,AC,Best performance,1,1,8,2.196,2.373,0.0,1.000,100.0,1.231
+single_host_loopback,AC,Best performance,2,1,16,2.257,2.930,23.5,1.619,81.0,2.516
+single_host_loopback,AC,Best performance,3,1,24,2.594,2.760,16.3,2.579,86.0,3.831

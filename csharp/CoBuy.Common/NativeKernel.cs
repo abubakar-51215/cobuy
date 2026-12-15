@@ -81,6 +81,20 @@ public static class NativeKernel
         if (!OperatingSystem.IsWindows()) return "Linux_default";
         try
         {
+            // Check Windows 11 Modern Standby AC Power Mode overlay first
+            var psiReg = new System.Diagnostics.ProcessStartInfo("reg",
+                @"query HKLM\SYSTEM\CurrentControlSet\Control\Power\User\PowerSchemes /v ActiveOverlayAcPowerScheme")
+            {
+                RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true
+            };
+            using var pr = System.Diagnostics.Process.Start(psiReg);
+            string regOut = pr?.StandardOutput.ReadToEnd() ?? "";
+            pr?.WaitForExit(1500);
+            if (regOut.Contains("ded574b5-45a0-4f42-8737-46345c09c238", StringComparison.OrdinalIgnoreCase))
+                return "Best performance";
+            if (regOut.Contains("961cc777-2547-4f9d-8174-7d86181b8a7a", StringComparison.OrdinalIgnoreCase))
+                return "Best power efficiency";
+
             var psi = new System.Diagnostics.ProcessStartInfo("powercfg", "/getactivescheme")
             {
                 RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true

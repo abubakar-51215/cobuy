@@ -103,6 +103,24 @@ inline std::string detect_ac_power() {
 
 inline std::string detect_power_plan() {
 #ifdef _WIN32
+    // Check Windows 11 Modern Standby AC Power Mode overlay first (Settings -> Power mode -> Best performance)
+    HKEY hKey = nullptr;
+    if (RegOpenKeyExA(HKEY_LOCAL_MACHINE,
+            "SYSTEM\\CurrentControlSet\\Control\\Power\\User\\PowerSchemes",
+            0, KEY_READ, &hKey) == ERROR_SUCCESS) {
+        char val[128] = {0};
+        DWORD sz = sizeof(val);
+        DWORD type = 0;
+        if (RegQueryValueExA(hKey, "ActiveOverlayAcPowerScheme", nullptr, &type,
+                reinterpret_cast<LPBYTE>(val), &sz) == ERROR_SUCCESS && type == REG_SZ) {
+            RegCloseKey(hKey);
+            std::string guid(val);
+            if (guid == "ded574b5-45a0-4f42-8737-46345c09c238") return "Best performance";
+            if (guid == "961cc777-2547-4f9d-8174-7d86181b8a7a") return "Best power efficiency";
+        } else {
+            RegCloseKey(hKey);
+        }
+    }
     FILE* fp = _popen("powercfg /getactivescheme", "r");
     if (!fp) return "Unknown";
     char buf[256];
