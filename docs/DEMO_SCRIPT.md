@@ -16,7 +16,7 @@
 - **1:00 – 2:30 | Shared-Memory C++17 OpenMP (Abubakar — 233534):**
   - Open **Sequential vs OpenMP** tab.
   - Run **C++ Sequential (1T)** vs **C++ OpenMP (8T, dynamic)** live on 4 shards -> show exact match + 8 balanced CPU thread bars.
-  - Open **Benchmarks & Viva -> Part 2: OpenMP** -> highlight `5.48x` kernel speedup (`2.18 s -> 0.40 s`), `2.90x` scheduling win under clustered skew (`dynamic(1024)` vs `static`), Race Condition (`800+` lost updates -> `0`), and `alignas(64)` False Sharing fix.
+  - Open **Benchmarks & Viva -> Part 2: OpenMP** -> highlight canonical `T1 = 1.87 s` (AC + Best performance), `4.01x` pair-kernel speedup (`1.79 s -> 0.446 s`) / `2.36x` E2E speedup (`0.793 s`, T2 honestly NOT MET end-to-end), `3.99x` scheduling win under clustered skew (`dynamic(1024)` `0.069 s` vs `static` `0.276 s`), Race Condition (`649–864` lost updates -> `0`), and `alignas(64)` False Sharing fix (`1.97x` at 8T).
 
 - **2:30 – 5:00 | Distributed 3-Laptop C# SON Cluster & Live Crash Recovery (Umer — 233538):**
   - Open **3-Node Cluster** tab (or run `scripts\run_master.bat` + `run_worker_ahmad.bat` + `run_worker_umer.bat`).

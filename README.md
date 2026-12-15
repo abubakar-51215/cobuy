@@ -134,7 +134,7 @@ Plug all three laptops into AC power and set Windows Power Mode to **Best perfor
 | Experiment | Measured Result | Verification |
 | :--- | :--- | :--- |
 | **Apriori Pruning (Full 42.45M Rows)** | `13.91B` possible pairs -> `10.35M` (`99.9256%` eliminated) | `4,551` items, `3,356` pairs, `6,712` rules |
-| **C++17 OpenMP Scaling (4C / 8T, 9-run CPU-2 pinned)** | Single AC session (`AC / Best performance`): Canonical `T1 = 1.87 s` med (`1.78 s` min, 5.1% spread) -> OpenMP 8T **`0.793 s` med (`2.36x` med / `2.60x` min E2E vs. `T1`)**; pair kernel **`4.01x` (`KF(p=8)=0.142`)** | `20/20` runs exact (`0.00e+00` diff) |
+| **C++17 OpenMP Scaling (4C / 8T, 9-run CPU-2 pinned)** | Single AC session (`AC / Best performance`): Canonical `T1 = 1.87 s` med (`1.78 s` min, 5.1% spread) -> OpenMP 8T **`0.793 s` med (`2.36x` med / `2.60x` min E2E — T2 NOT MET)**; pair kernel `4.01x` (`KF(p=8)=0.142`, noted separately) | `20/20` runs exact (`0.00e+00` diff) |
 | **Scheduling Under Clustered Skew** | `static`: `0.276 s` (`6.52x` imbalance) vs `dynamic(1024)`: `0.069 s` (`1.36x`, `3.99x` faster) | Identical counts |
 | **Race Condition vs. False Sharing** | Unprotected shared table lost `649–864` updates/run (`0` with private tables); tight-loop false-sharing micro-benchmark: `1.01x` at 1T -> `1.43x` at 4T -> `1.97x` at 8T with `alignas(64)` | Exact match |
 | **Single-Host Loopback Scaling (1–3W x 1T, 5 runs)** | Strong (24 shards): `5.86 s` (1W) -> `3.79 s` (2W, `1.55x`) -> `3.39 s` (3W, `1.73x`, `57.6%` eff, `KF = 0.368`, uncapped comm `5.9%`); Weak (8/16/24 shards): `2.37 s -> 2.93 s -> 2.76 s` (`+16.3%` growth, `86.0%` eff). *(Physical 3-laptop T4/T5 pending hotspot run.)* | All exact (`0.00E+000`); raw CSV saved |

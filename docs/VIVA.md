@@ -25,7 +25,7 @@ Each member must be able to explain the full C++17 + C# .NET architecture and de
    If a pair has global count >= s across N baskets, it cannot have local count < floor(s * N_i / N) in every partition i; otherwise summing all 24 partitions would be strictly less than s. Therefore every globally frequent pair is found in Pass 1 by at least one partition, and Pass 2 computes exact global counts to drop false positives.
 
 7. **Why did you shift from the Part 1 Python host plan to pure C++17 + C# (.NET 10)?**  
-   Our team studied C++ and C# in CS-426, not Python. Shifting preprocessing, sequential baseline, and OpenMP to C++17 and the distributed cluster and web dashboard to C# .NET 10 eliminated Python interpreter/GIL overhead (preprocessing dropped from 588 s to 127.9 s, sequential baseline from 75.9 s to 2.29 s, and 3-worker cluster from 7.68 s to ~5.6 s) while letting every member explain every line of code. Recorded in `CHANGELOG_DESIGN.md`.
+   Our team studied C++ and C# in CS-426, not Python. Shifting preprocessing, sequential baseline, and OpenMP to C++17 and the distributed cluster and web dashboard to C# .NET 10 eliminated Python interpreter/GIL overhead (preprocessing dropped from 588 s to 127.9 s, sequential baseline from 75.9 s to canonical T1 = 1.87 s on AC/Best performance, and 3-worker loopback cluster from 7.68 s to 2.41–3.39 s) while letting every member explain every line of code. Recorded in `CHANGELOG_DESIGN.md`.
 
 8. **What is the difference between Amdahl's Law and Gustafson's Law?**  
    Amdahl's Law models strong scaling (fixed dataset size; serial fraction f caps speedup at 1/f). Gustafson's Law models weak scaling (work grows proportionally with processors; scaled speedup grows linearly as p - f*(p-1)).
@@ -49,7 +49,7 @@ Each member must be able to explain the full C++17 + C# .NET architecture and de
     Each `part_XX.bin` starts with a 4-byte magic (`COBY`), 8-byte `num_baskets`, and 8-byte `num_items`, followed by contiguous CSR arrays (`int64 offsets[num_baskets+1]` and `int32 items[num_items]`). Both C++ (`ifstream::read`) and C# (`BinaryReader`) load all 24 shards in ~0.1 s.
 
 15. **What is the biggest remaining bottleneck in single-node end-to-end execution?**  
-    Once OpenMP accelerates pair counting from 2.18 s (1T) down to 0.40 s (8T), the single-threaded hash-table pass that counts single-item frequencies (~0.74 s) becomes the dominant serial fraction by Amdahl's Law.
+    Once OpenMP accelerates pair counting from 1.79 s (1T) down to 0.446 s (8T, 4.01x kernel speedup), the remaining serial overhead (0.091 s shard loading + 0.183 s single-item counting whose final merge is serial + decode/rules) totals ~0.35 s, capping 8-thread end-to-end speedup vs. canonical T1 (1.87 s) at 2.36x median / 2.60x min (so T2 is NOT MET end-to-end).
 
 ---
 
@@ -68,7 +68,7 @@ Each member must be able to explain the full C++17 + C# .NET architecture and de
    Each OpenMP thread allocates its own private triangular array `priv[tid]` (`#pragma omp parallel` with `omp_get_thread_num()`). Threads update `priv[tid]` with zero locks or atomics, followed by a parallel `schedule(static)` reduction loop that sums all thread tables into `out_tri`.
 
 5. **What happened in your Race Condition demo (`count_pairs_racy_omp`)?**  
-   When 8 threads incremented one shared `out_tri` array without protection, concurrent read-modify-write updates collided and lost 800-960 updates per run across ~500 mismatched cells. Replacing it with private tables + reduction produced 0 lost updates across 20/20 repeated runs.
+   When 8 threads incremented one shared `out_tri` array without protection, concurrent read-modify-write updates collided and lost 649–864 updates per run across 403–512 mismatched cells. Replacing it with private tables + reduction produced 0 lost updates across 20/20 repeated runs.
 
 6. **How is False Sharing different from a Race Condition?**  
    A race condition occurs when multiple threads write the same memory address unsafely, producing wrong answers. False sharing occurs when different threads write separate variables (`stats[tid]`) that happen to sit on the same 64-byte CPU cache line — the answer stays 100% exact, but cache-coherency ping-pong slows execution down.
@@ -77,13 +77,13 @@ Each member must be able to explain the full C++17 + C# .NET architecture and de
    We defined `struct alignas(64) PaddedCounter { volatile int64_t value; };` so every thread's counter occupies its own 64-byte cache line. Both versions produced the exact same pair count while padded slots eliminated cross-core cache invalidations.
 
 8. **Compare OpenMP `static`, `dynamic`, and `guided` scheduling from your measurements.**  
-   On hash-partitioned baskets, work is already spread randomly so `static` (~0.069 s, 1.02x imbalance) and `dynamic(64)` (~0.052 s) are close. Under clustered skew (heavy baskets grouped together), `static` suffers 6.52x thread imbalance (0.194 s), whereas `dynamic(1024)` balances work to 1.15x imbalance in 0.067 s — 2.90x faster.
+   On hash-partitioned baskets, work is already spread randomly so `static` (0.057 s, 1.02x imbalance) and `dynamic(1024)` (0.054 s, 1.05x) are close. Under clustered skew (heavy baskets grouped together), `static` suffers 6.52x thread imbalance (0.276 s), whereas `dynamic(1024)` balances work to 1.36x imbalance in 0.069 s — 3.99x faster.
 
 9. **Why did `guided(64)` behave like `static` under front-loaded clustered skew?**  
    OpenMP `guided` starts with huge chunks (~N / (2*T)) and shrinks them exponentially. When the heaviest baskets sit at index 0, Thread 0 gets a giant chunk full of heavy baskets before smaller chunks are ever handed out, causing 6.52x imbalance.
 
-10. **What thread scaling did you observe on 1, 2, 4, and 8 threads, and why does it bend after 4 threads?**  
-    Our i5-1145G7 has 4 physical cores (8 logical Hyper-Threads). Kernel time dropped from 2.18 s (1T) -> 1.39 s (2T, 1.56x) -> 0.652 s (4T, 3.35x, 83.7% efficiency vs 4 physical cores) -> 0.398 s (8T, 5.48x). Beyond 4 threads, Hyper-Threads share physical execution pipelines, L1/L2 caches, and RAM bandwidth during the reduction pass.
+10. **What thread scaling did you observe on 1, 2, 4, and 8 threads (AC + Best performance, 9 repeats, CPU-2 pinned), and why is T2 NOT MET end-to-end?**  
+    Our i5-1145G7 has 4 physical cores (8 logical threads). Kernel time dropped from 1.79 s (1T) -> 0.993 s (2T, 1.80x, KF=0.112) -> 0.593 s (4T, 3.01x, KF=0.110) -> 0.446 s (8T, 4.01x, KF(p=8)=0.142). End-to-end vs. canonical T1 (1.87 s med / 1.78 s min), 8 threads reach 0.793 s med (2.36x, 59.0% of 4C) and 0.684 s min (2.60x, 65.0% of 4C). Because T2 requires >= 3.0x and >= 70% vs. sequential baseline, T2 is honestly reported as **NOT MET (E2E 2.36x)**, with the 4.01x kernel speedup noted separately.
 
 11. **How does the PCY Pass-1 hash filter work in `count_pairs_pcy_omp`?**  
     Pass A hashes every frequent-item pair `(i, j)` into 2,000,000 integer buckets (7.63 MB), then converts frequent buckets (`count >= min_count`) into a compact bitset. Pass B skips any pair whose bucket bit is 0, pruning ~31% of pair updates while maintaining 100% exact frequent pairs (3,356 pairs).
@@ -111,7 +111,7 @@ Each member must be able to explain the full C++17 + C# .NET architecture and de
    Every message uses a 4-byte big-endian length header (`BinaryPrimitives.WriteInt32BigEndian`) followed by a UTF-8 JSON payload. This prevents TCP stream fragmentation/coalescing bugs and lets us measure exact bytes transferred and serialization/network time per message.
 
 3. **What are all the message types in CoBuy's protocol?**  
-   `REGISTER` / `ACK`, `HEARTBEAT` / `HB_ACK`, `GET_TASK`, `TASK`, `WAIT`, `CANDIDATES`, `RESULT` / `RES_ACK`, and `DONE`.
+   `REGISTER` / `ACK`, `HEARTBEAT` / `HB_ACK`, `GET_TASK`, `TASK`, `WAIT`, `CANDIDATES`, `RESULT` / `RES_ACK`, `NEXT_JOB`, and `SHUTDOWN` (plus legacy `DONE`).
 
 4. **How does Master schedule the 24 partitions to minimize stragglers?**  
    `TaskManager.GetNextTask` uses dynamic pull-based scheduling sorted by partition `total_pair_work` descending (largest-partition-first). Faster laptops (like Ahmad's 6-core Ryzen 5) naturally pull more shards than slower laptops, preventing tail stragglers.
@@ -120,13 +120,13 @@ Each member must be able to explain the full C++17 + C# .NET architecture and de
    With 3 partitions, killing 1 worker loses 33% of work and leaves 2 laptops waiting on 1 giant shard. With 24 partitions (~8 shards per laptop), killing 1 worker loses at most 1/24 (4.2%) of in-flight work, and remaining workers dynamically absorb the rest.
 
 6. **How does failure detection work in `MasterNode.cs` and `WorkerNode.cs`?**  
-   Two mechanisms work together: (a) immediate TCP socket disconnect detection in `HandleClient`'s `finally` block (sub-second on crash/Ctrl+C), and (b) a dedicated background heartbeat TCP stream sending `HEARTBEAT` every 2.0 s with a 6.0 s watchdog timeout in `TaskManager.CheckTimeouts` for silent hangs or Wi-Fi drops.
+   Two mechanisms work together: (a) immediate TCP socket disconnect detection in `HandleClient`'s `finally` block (< 1 ms on crash/Ctrl+C), and (b) a dedicated background heartbeat TCP stream sending `HEARTBEAT` every 2.0 s with a 5.5 s watchdog timeout (polled every 100 ms) in `TaskManager.CheckTimeouts` for silent hangs or Wi-Fi drops.
 
 7. **What happens to in-flight tasks when a worker dies?**  
    `TaskManager.MarkWorkerDead` marks the worker `Alive = false`, scans all tasks with `State == "RUNNING"` and `WorkerId == deadWorker`, resets them to `State = "PENDING"`, and clears `WorkerId`. The next surviving worker calling `GET_TASK` pulls and recomputes them.
 
-8. **What happens if a paused worker wakes up after 6 seconds and sends a late duplicate result?**  
-   `TaskManager.MarkTaskDone` enforces **first-result-wins idempotency**: if `task.State == "DONE"`, it increments `DuplicatesIgnored`, returns `false`, and `MasterNode` does NOT add the duplicate counts into `_globalSingleCounts`/`_globalPairCounts`. Verified in Scenario 4 (`late_duplicate_gt6s`: `fail=1, dup=1, exact_match=True`).
+8. **What happens if a paused worker wakes up after 5.5 seconds and sends a late duplicate result?**  
+   `TaskManager.MarkTaskDone` enforces **first-result-wins idempotency**: if `task.State == "DONE"`, it increments `DuplicatesIgnored`, returns `false`, and `MasterNode` does NOT add the duplicate counts into `_globalSingleCounts`/`_globalPairCounts`. Verified in Scenario 5 (`late_duplicate_gt5_5s`: `5.551 s` median / `5.602 s` max detection latency, **`dup = 1` on 5/5 runs**, `exact_match = True`).
 
 9. **How does Master checkpointing and `--resume` work?**  
    After every accepted `RESULT`, `MasterNode.SaveCheckpoint` writes done task IDs, Pass 1 candidate unions, and Pass 2 partial global sums to a `.tmp` file under `_ckptLock` and atomically replaces the checkpoint file (`File.Move(..., overwrite: true)`). Restarting with `--resume` restores all completed tasks without recomputing them (verified in Scenario 5: 14 tasks resumed, `0.00` diff).
@@ -135,19 +135,19 @@ Each member must be able to explain the full C++17 + C# .NET architecture and de
     The 176.5 MB binary shards (`part_00.bin .. part_23.bin`) stay locally on each laptop's SSD. Only tiny task descriptors, Pass 1 candidate sets, and Pass 2 count vectors cross TCP — total cluster traffic is only ~3.5-4.0 MB for the entire 42.45M-row job!
 
 11. **How does the Pass 1 -> Pass 2 barrier work?**  
-    When all Pass 1 tasks are `RUNNING` (none `PENDING`), idle workers receive `WAIT` (120 ms). Once the 24th Pass 1 result arrives, Master unions all local frequent items and pairs into `_candSingles` and `_candPairs`, advances `CurrentPass = 2`, and sends `CANDIDATES` once to each worker before assigning Pass 2 tasks.
+    When all Pass 1 tasks are `RUNNING` (none `PENDING`), idle workers receive `WAIT` (15 ms). Once the 24th Pass 1 result arrives, Master unions all local frequent items and pairs into `_candSingles` and `_candPairs`, advances `CurrentPass = 2`, and sends `CANDIDATES` once to each worker before assigning Pass 2 tasks.
 
 12. **How do you prevent race conditions at the Pass 1 -> Pass 2 barrier and during concurrent checkpoints?**  
     `MasterNode.HandleClient` holds `_aggLock` across the entire `MarkTaskDone` + Pass 1/Pass 2 aggregation + `IsPassComplete(1)` barrier transition + checkpoint save (strict lock ordering `_aggLock -> _tm._lock -> _ckptLock`). This guarantees Pass 2 can never start before every Pass 1 worker's candidate pairs are merged and prevents concurrent `.tmp` file collisions.
 
 13. **What did your TCP network probe (`CoBuy.Cluster net-probe`) measure, and how do you measure communication share accurately?**  
-    On loopback, one-way latency alpha = 0.0639 ms and bulk bandwidth beta = 155.87 MB/s (and `run_net_probe_wifi.bat` measures real Wi-Fi hotspot alpha/beta across two laptops). `Protocol.RecvJson` starts its stopwatch *after* receiving the 4-byte length header so idle waiting for worker computation or barrier polling is never miscounted as communication, yielding an accurate 3.6%–5.5% communication share (< 15% Target T8).
+    On AC loopback, one-way latency alpha = 0.0576 ms and bulk bandwidth beta = 195.88 MB/s (real Wi-Fi hotspot alpha/beta will be measured across two laptops via `run_net_probe_wifi.bat`). `Protocol.RecvJson` starts its stopwatch *after* receiving the 4-byte length header so idle waiting for worker computation or barrier polling is never miscounted as communication, yielding an accurate uncapped 2.0%–6.3% communication share (< 15% Target T8 on loopback).
 
-14. **Why does 8-thread OpenMP achieve 6.26x kernel speedup on a 4-physical-core CPU, and why do singles not scale with threads?**  
-    Random increments into a 41 MB triangular pair table are **memory-latency bound** (frequent L3 cache misses); Hyper-Threading overlaps L3 stall cycles across 2 hardware threads per core, yielding 6.26x kernel speedup and 4.01x median (2.65x min) E2E speedup vs. sequential, with `Karp-Flatt(p=8) = 0.0397`. Single-item counting dropped from 0.74 s to ~0.19 s because `OpenHashCounter` replaced `std::unordered_map`, NOT because of thread scaling (the final per-thread merge is serial, so singles stay ~0.17–0.22 s across 1–8 threads).
+14. **Why does 8-thread OpenMP achieve 4.01x kernel speedup on a 4-physical-core CPU, and why do singles not scale with threads?**  
+    Random increments into a 41 MB triangular pair table are **memory-latency bound** (frequent L3 cache misses); Hyper-Threading overlaps L3 stall cycles across 2 hardware threads per core, lifting kernel speedup from 3.01x (4T) to 4.01x (8T) with `Karp-Flatt(p=8) = 0.142`. Single-item counting dropped from 0.74 s to ~0.12–0.18 s because `OpenHashCounter` replaced `std::unordered_map`, NOT because of thread scaling (the final per-thread merge is serial).
 
 15. **How does worker auto-reconnect work, and how do `--checkpoint-mode pass` vs. `task` and the 5.5 s timeout behave?**  
-    `WorkerNode.Run` wraps its TCP loop in a 60-second auto-reconnect loop (and stays connected across `--repeats N` jobs via `NEXT_JOB` -> `SHUTDOWN`). `--checkpoint-mode pass` writes checkpoints at pass boundaries (fast, redoes the current pass on Master crash), while `task` writes after every task (more disk I/O, finer `--resume` granularity). With `HeartbeatTimeoutSec = 5.5 s` and a `100 ms` watchdog poll, silent-pause detection measured **5.539 s median / 5.597 s max** (strictly `<= 6.0 s`, meeting Target T6).
+    `WorkerNode.Run` wraps its TCP loop in a 60-second auto-reconnect loop (and stays connected across `--repeats N` jobs via `NEXT_JOB` -> `SHUTDOWN`). `--checkpoint-mode pass` writes checkpoints at pass boundaries (fast, redoes the current pass on Master crash), while `task` writes after every task (more disk I/O, finer `--resume` granularity). With `HeartbeatTimeoutSec = 5.5 s` and a `100 ms` watchdog poll, silent-pause detection measured **5.551 s median / 5.602 s max** (strictly `<= 6.0 s`, meeting Target T6) with `dup = 1` on 5/5 runs.
 
-16. **Why does the 3-worker distributed cluster (3.18 s) not achieve a 5x speedup over the 2.33–3.31 s C++ sequential baseline (Targets T3/T9), and why are T4/T5 marked PENDING?**  
-    Switching from Python (`75.9 s`) to compiled C++17 (`1.82–3.31 s`) shrank single-node compute by ~30x; fixed two-pass SON coordination and disk/TCP overhead dominate a ~2–3 s job, so T3/T9 are honestly reported as NOT MET. Loopback scaling (`2.19x` strong, `+13.7%` weak growth with 1T/worker) runs multiple workers on one 4-core laptop (single-host thread scaling), so physical node-scaling targets T4 and T5 remain **PENDING** until the 3-laptop hotspot run fills `results/physical_runs.csv`.
+16. **Why does the 3-worker distributed cluster (2.41–3.39 s) not achieve a 5x speedup over the 1.87 s C++ sequential baseline (Targets T3/T9), and why are T4/T5 marked PENDING?**  
+    Switching from Python (`75.9 s`) to compiled C++17 (`T1 = 1.87 s` on AC/Best performance) shrank single-node compute by ~40x; exact two-pass SON performs two full data scans (`Pass 1 + Pass 2`) plus JSON/TCP coordination, so T3/T9 are honestly reported as NOT MET (detailed in Report Table 4b). Loopback scaling (`1.73x` strong, `+16.3%` weak growth with 1T/worker) runs multiple workers on one 4-core laptop (single-host thread scaling), so physical node-scaling targets T4, T5, T7, and Wi-Fi T8 remain **PENDING** until the 3-laptop hotspot run fills `results/physical_runs.csv`.
