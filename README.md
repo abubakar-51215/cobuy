@@ -134,11 +134,11 @@ Plug all three laptops into AC power and set Windows Power Mode to **Best perfor
 | Experiment | Measured Result | Verification |
 | :--- | :--- | :--- |
 | **Apriori Pruning (Full 42.45M Rows)** | `13.91B` possible pairs -> `10.35M` (`99.9256%` eliminated) | `4,551` items, `3,356` pairs, `6,712` rules |
-| **C++17 OpenMP Scaling (4C / 8T, interleaved 5-run)** | Sequential `3.31 s` med (`1.82 s` min) -> OpenMP 8T **`0.825 s` med (`4.01x` med / `2.65x` min vs. seq)**; kernel `2.64 s` (1T) -> `1.48 s` (2T, `1.78x`) -> `0.629 s` (4T, `4.20x`) -> `0.422 s` (8T, `6.26x`, `KF(p=8)=0.040`) | `20/20` runs exact (`0.00e+00` diff) |
+| **C++17 OpenMP Scaling (4C / 8T, 9-run pinned)** | Canonical `T1 = 3.183 s` med (`3.108 s` min, 2.4% spread via Win32 `SetThreadAffinityMask`) -> OpenMP 8T **`1.210 s` med (`2.63x` med / `2.60x` min E2E vs. `T1`)**; pair kernel **`3.82x` (`95.5%` of 4C, `KF(p=8)=0.156`)** | `20/20` runs exact (`0.00e+00` diff) |
 | **Scheduling Under Clustered Skew** | `static`: `0.276 s` (`6.52x` imbalance) vs `dynamic(1024)`: `0.069 s` (`1.36x`, `3.99x` faster) | Identical counts |
 | **Race Condition vs. False Sharing** | Unprotected shared table lost `649–864` updates/run (`0` with private tables); tight-loop false-sharing micro-benchmark: `1.01x` at 1T -> `1.43x` at 4T -> `1.97x` at 8T with `alignas(64)` | Exact match |
 | **Single-Host Loopback Scaling (1–3W x 1T, 5 runs)** | Strong (24 shards): `6.96 s` (1W) -> `4.34 s` (2W, `1.60x`) -> `3.18 s` (3W, `2.19x`, `73.1%` eff, `KF = 0.184`, uncapped comm `3.6%`); Weak (8/16/24 shards): `2.83 s -> 3.13 s -> 3.21 s` (`+13.7%` growth, `87.9%` eff). *(Physical 3-laptop T4/T5 pending hotspot run.)* | All exact (`0.00E+000`); raw CSV saved |
-| **C# Fault Tolerance (6 Scenarios x 5 Runs, 3W x 1T)** | Mid-compute crash: 25% (`+32.4%`), 50% (`+24.7%`), 75% (`+13.8%`); >5.5 s silent pause (`detect 5.539 s med / 5.597 s max`); Master `--resume` (`+11.9%`, `14` tasks restored, workers auto-reconnected) | All 30/30 runs `EXACT MATCH (0.00E+000)` |
+| **C# Fault Tolerance (6 Scenarios x 5 Runs, 3W x 1T)** | Mid-compute crash: 25% (`+20.6%`), 50% (`+0.83 s / +9.7%`), 75% (`-0.2%`); >5.5 s silent pause (`detect 5.554 s med / 5.585 s max`, **`dup=1` on 5/5 runs**); Master `--resume` (`+2.0%`, `14` tasks restored, workers auto-reconnected) | All 30/30 runs `EXACT MATCH (0.00E+000)` |
 | **Complexity Extensions** | PCY 2M buckets pruned `31%` (exact); `54` category rules (`shoes.keds -> shoes`, lift `11.90x`); `cap=50` gave `99%` recall | Verified against baseline |
 
 | OpenMP Thread Scaling | Live Fault-Tolerance Recovery | Distributed Scaling |
