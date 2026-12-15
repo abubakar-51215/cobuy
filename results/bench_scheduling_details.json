@@ -1,0 +1,182 @@
+{
+  "hardware": {
+    "hostname": "Abubakar",
+    "os": "Microsoft Windows 11 Pro",
+    "machine": "AMD64",
+    "python_version": "3.14.7",
+    "cpu_model": "11th Gen Intel(R) Core(TM) i5-1145G7 @ 2.60GHz",
+    "physical_cores": 4,
+    "logical_threads": 8,
+    "ram_gb": 15.69
+  },
+  "summary": [
+    {
+      "workload": "hash_partitioned",
+      "strategy": "static",
+      "threads": 8,
+      "median_compute_s": 0.287,
+      "median_reduce_s": 0.023,
+      "median_total_s": 0.31,
+      "imbalance_max_over_avg": 1.011,
+      "min_thread_pairs": 4492425,
+      "max_thread_pairs": 4599864,
+      "work_per_thread": [
+        4570234,
+        4563489,
+        4599864,
+        4540257,
+        4584449,
+        4492425,
+        4506044,
+        4556472
+      ]
+    },
+    {
+      "workload": "hash_partitioned",
+      "strategy": "dynamic(64)",
+      "threads": 8,
+      "median_compute_s": 0.302,
+      "median_reduce_s": 0.026,
+      "median_total_s": 0.325,
+      "imbalance_max_over_avg": 1.137,
+      "min_thread_pairs": 3999878,
+      "max_thread_pairs": 5175536,
+      "work_per_thread": [
+        4167764,
+        3999878,
+        5099277,
+        5175536,
+        4017547,
+        4137192,
+        4948273,
+        4867767
+      ]
+    },
+    {
+      "workload": "hash_partitioned",
+      "strategy": "dynamic(1024)",
+      "threads": 8,
+      "median_compute_s": 0.289,
+      "median_reduce_s": 0.025,
+      "median_total_s": 0.315,
+      "imbalance_max_over_avg": 1.073,
+      "min_thread_pairs": 4113060,
+      "max_thread_pairs": 4885477,
+      "work_per_thread": [
+        4113060,
+        4146899,
+        4885477,
+        4746029,
+        4528296,
+        4655005,
+        4723862,
+        4614606
+      ]
+    },
+    {
+      "workload": "hash_partitioned",
+      "strategy": "guided(64)",
+      "threads": 8,
+      "median_compute_s": 0.317,
+      "median_reduce_s": 0.024,
+      "median_total_s": 0.34,
+      "imbalance_max_over_avg": 1.176,
+      "min_thread_pairs": 3740834,
+      "max_thread_pairs": 5354694,
+      "work_per_thread": [
+        3740834,
+        5354694,
+        5222897,
+        4570234,
+        4073566,
+        4075233,
+        4080983,
+        5294793
+      ]
+    },
+    {
+      "workload": "skewed_clustered",
+      "strategy": "static",
+      "threads": 8,
+      "median_compute_s": 0.812,
+      "median_reduce_s": 0.024,
+      "median_total_s": 0.838,
+      "imbalance_max_over_avg": 6.522,
+      "min_thread_pairs": 0,
+      "max_thread_pairs": 29684506,
+      "work_per_thread": [
+        0,
+        0,
+        0,
+        0,
+        707972,
+        1520028,
+        4500728,
+        29684506
+      ]
+    },
+    {
+      "workload": "skewed_clustered",
+      "strategy": "dynamic(64)",
+      "threads": 8,
+      "median_compute_s": 0.32,
+      "median_reduce_s": 0.023,
+      "median_total_s": 0.345,
+      "imbalance_max_over_avg": 1.051,
+      "min_thread_pairs": 4220657,
+      "max_thread_pairs": 4785780,
+      "work_per_thread": [
+        4220657,
+        4582170,
+        4419673,
+        4705692,
+        4740877,
+        4557648,
+        4400737,
+        4785780
+      ]
+    },
+    {
+      "workload": "skewed_clustered",
+      "strategy": "dynamic(1024)",
+      "threads": 8,
+      "median_compute_s": 0.3,
+      "median_reduce_s": 0.023,
+      "median_total_s": 0.323,
+      "imbalance_max_over_avg": 1.095,
+      "min_thread_pairs": 4162437,
+      "max_thread_pairs": 4982322,
+      "work_per_thread": [
+        4700152,
+        4540908,
+        4162437,
+        4224320,
+        4982322,
+        4646965,
+        4589257,
+        4566873
+      ]
+    },
+    {
+      "workload": "skewed_clustered",
+      "strategy": "guided(64)",
+      "threads": 8,
+      "median_compute_s": 0.368,
+      "median_reduce_s": 0.023,
+      "median_total_s": 0.39,
+      "imbalance_max_over_avg": 1.19,
+      "min_thread_pairs": 3934243,
+      "max_thread_pairs": 5417316,
+      "work_per_thread": [
+        3934243,
+        5249832,
+        4349675,
+        5017386,
+        3954315,
+        4245872,
+        5417316,
+        4244595
+      ]
+    }
+  ]
+}
