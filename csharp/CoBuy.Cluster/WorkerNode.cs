@@ -26,7 +26,10 @@ public sealed class WorkerNode
         }
 
         var partCache = new Dictionary<int, PartitionData>();
+        var pass1Singles = new Dictionary<int, int>(65536);
+        int[]? triScratch = null;
         int[] candSingles = Array.Empty<int>();
+        var candSingleIdx = new Dictionary<int, int>();
         int[] candItems = Array.Empty<int>();
         int[] candPairFlat = Array.Empty<int>();
         int numCandPairs = 0;
@@ -130,6 +133,7 @@ public sealed class WorkerNode
                     {
                         currentJobId = msg["job_id"]?.GetValue<int>() ?? (currentJobId + 1);
                         candSingles = Array.Empty<int>();
+                        candSingleIdx.Clear();
                         candItems = Array.Empty<int>();
                         candPairFlat = Array.Empty<int>();
                         numCandPairs = 0;
@@ -150,6 +154,9 @@ public sealed class WorkerNode
                     if (mtype == "CANDIDATES")
                     {
                         candSingles = msg["cand_singles"]!.AsArray().Select(x => x!.GetValue<int>()).ToArray();
+                        candSingleIdx.Clear();
+                        candSingleIdx.EnsureCapacity(candSingles.Length);
+                        for (int i = 0; i < candSingles.Length; i++) candSingleIdx[candSingles[i]] = i;
                         var rawPairs = msg["cand_pairs"]!.AsArray();
                         numCandPairs = rawPairs.Count;
                         var itemSet = new SortedSet<int>();
@@ -220,11 +227,14 @@ public sealed class WorkerNode
 
                         if (passNum == 1)
                         {
-                            var sc = new Dictionary<int, int>(65536);
+                            pass1Singles.Clear();
                             foreach (int pid in pd.Items)
-                                sc[pid] = sc.GetValueOrDefault(pid) + 1;
-                            var localFreqIds = sc.Where(kv => kv.Value >= localMin).Select(kv => kv.Key).OrderBy(x => x).ToArray();
-                            var (tri, _, _, _) = NativeKernel.CountPairsOmp(pd, localFreqIds, threads, schedule, chunkSize);
+                            {
+                                ref int cnt = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrAddDefault(pass1Singles, pid, out _);
+                                cnt++;
+                            }
+                            var localFreqIds = pass1Singles.Where(kv => kv.Value >= localMin).Select(kv => kv.Key).OrderBy(x => x).ToArray();
+                            var (tri, _, _, _) = NativeKernel.CountPairsOmpReuse(pd, localFreqIds, threads, schedule, chunkSize, ref triScratch);
                             var localPairs = NativeKernel.DecodeFrequentPairs(tri, localFreqIds, localMin);
                             sw.Stop();
 
@@ -257,13 +267,11 @@ public sealed class WorkerNode
                         }
                         else
                         {
-                            // Count candidate singles
-                            var singleIdx = new Dictionary<int, int>(candSingles.Length);
-                            for (int i = 0; i < candSingles.Length; i++) singleIdx[candSingles[i]] = i;
+                            // Count candidate singles using pre-built candSingleIdx (built once per job)
                             var singleCounts = new int[candSingles.Length];
                             foreach (int pid in pd.Items)
                             {
-                                if (singleIdx.TryGetValue(pid, out int idx))
+                                if (candSingleIdx.TryGetValue(pid, out int idx))
                                     singleCounts[idx]++;
                             }
 

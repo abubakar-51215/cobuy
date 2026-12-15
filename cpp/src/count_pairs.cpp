@@ -106,9 +106,30 @@ COBUY_API int32_t count_pairs_omp(
     if (chunk_size < 1) chunk_size = 64;
 
     const int64_t tri_size = static_cast<int64_t>(m) * (m - 1) / 2;
-    std::vector<std::vector<int32_t>> priv(static_cast<size_t>(num_threads));
     std::vector<int64_t> work(static_cast<size_t>(num_threads), 0);
 
+    if (num_threads == 1) {
+        std::memset(out_tri, 0, static_cast<size_t>(tri_size) * sizeof(int32_t));
+        auto t0 = std::chrono::steady_clock::now();
+        int64_t local_ops = 0;
+        std::vector<int32_t> buf(64);
+        for (int64_t b = 0; b < num_baskets; ++b) {
+            const int64_t s = offsets[b], e = offsets[b + 1];
+            if (e - s < 2) continue;
+            const int k = gather_frequent(items, s, e, freq_ids, m, buf);
+            if (k < 2) continue;
+            local_ops += static_cast<int64_t>(k) * (k - 1) / 2;
+            add_basket_pairs(buf.data(), k, m, out_tri);
+        }
+        auto t1 = std::chrono::steady_clock::now();
+        work[0] = local_ops;
+        if (out_thread_work) out_thread_work[0] = work[0];
+        if (out_compute_sec) *out_compute_sec = std::chrono::duration<double>(t1 - t0).count();
+        if (out_reduce_sec) *out_reduce_sec = 0.0;
+        return 0;
+    }
+
+    std::vector<std::vector<int32_t>> priv(static_cast<size_t>(num_threads));
     #pragma omp parallel num_threads(num_threads)
     {
         // Each thread allocates and zeroes its own table (first-touch placement)

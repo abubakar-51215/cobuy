@@ -102,22 +102,30 @@ public static class NativeKernel
     public static (int[] Tri, long[] ThreadWork, double ComputeSec, double ReduceSec) CountPairsOmp(
         PartitionData data, int[] freqIds, int numThreads, string schedule = "dynamic", int chunkSize = 1024)
     {
+        int[]? scratch = null;
+        return CountPairsOmpReuse(data, freqIds, numThreads, schedule, chunkSize, ref scratch);
+    }
+
+    public static (int[] Tri, long[] ThreadWork, double ComputeSec, double ReduceSec) CountPairsOmpReuse(
+        PartitionData data, int[] freqIds, int numThreads, string schedule, int chunkSize, ref int[]? outTriBuf)
+    {
         EnsureInitialized();
         int m = freqIds.Length;
         if (m < 2 || data.NumBaskets == 0)
             return (Array.Empty<int>(), new long[Math.Max(1, numThreads)], 0.0, 0.0);
 
         long triSize = (long)m * (m - 1) / 2;
-        var outTri = new int[triSize];
+        if (outTriBuf == null || outTriBuf.Length < triSize)
+            outTriBuf = new int[triSize];
         var work = new long[Math.Max(1, numThreads)];
         int schedCode = schedule.ToLowerInvariant() switch { "static" => 0, "dynamic" => 1, _ => 2 };
 
         count_pairs_omp(
             data.Items, data.Offsets, data.NumBaskets,
             freqIds, m, numThreads, schedCode, chunkSize,
-            outTri, work, out double compSec, out double redSec
+            outTriBuf, work, out double compSec, out double redSec
         );
-        return (outTri, work, compSec, redSec);
+        return (outTriBuf, work, compSec, redSec);
     }
 
     public static (int[] Counts, double ComputeSec) CountCandidatesOmp(
