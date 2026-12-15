@@ -12,7 +12,7 @@ public static class Protocol
 {
     public const int DefaultMasterPort = 5000;
     public const double HeartbeatIntervalSec = 2.0;
-    public const double HeartbeatTimeoutSec = 6.0;
+    public const double HeartbeatTimeoutSec = 5.5;
 
     public static (int BytesSent, double Seconds) SendJson(NetworkStream stream, object payload)
     {

@@ -127,7 +127,7 @@ public static class Benchmarks
             if (name == "healthy_3workers") healthyWall = r.WallSec;
             double ov = healthyWall > 0 ? 100.0 * (r.WallSec - healthyWall) / healthyWall : 0.0;
             double mb = r.BytesTotal / (1024.0 * 1024.0);
-            double commPct = r.WallSec > 0 ? Math.Min(99.9, 100.0 * (r.CommSec / r.WallSec)) : 0.0;
+            double commPct = r.WallSec > 0 ? 100.0 * (r.CommSec / r.WallSec) : 0.0;
             rows.Add(string.Format(CultureInfo.InvariantCulture,
                 "{0},{1:F3},{2:F1},{3},{4:F3},{5:F3},{6},{7},{8:F3},{9:F2},{10}",
                 name, r.WallSec, ov, r.FailuresDetected, r.FirstDetectionSec, r.FirstDetectionLatencySec,
@@ -207,7 +207,7 @@ public static class Benchmarks
             double eff = 100.0 * spd / w;
             double kf = w > 1 ? ((1.0 / spd) - (1.0 / w)) / (1.0 - (1.0 / w)) : 0.0;
             double mb = last.BytesTotal / (1024.0 * 1024.0);
-            double commPct = med > 0 ? Math.Min(99.9, 100.0 * (medComm / med)) : 0.0;
+            double commPct = med > 0 ? 100.0 * (medComm / med) : 0.0;
             strongRows.Add(string.Format(CultureInfo.InvariantCulture,
                 "local_loopback_csharp,{0},{1},24,{2:F3},{3:F3},{4:F4},{5:F3},{6:F2},{7:F3},{8:F1},{9:F4},{10}",
                 w, threadsPerWorker, med, medComp, medComm, mb, commPct, spd, eff, kf, ok));
