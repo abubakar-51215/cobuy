@@ -115,12 +115,21 @@ def _parse_viva_md() -> List[Dict[str, str]]:
             flags=re.DOTALL,
         )
         for m in matches:
+            q_txt = m.group(2).strip()
             ans = re.sub(r"\s+", " ", m.group(3)).strip()
+            for old, new in [
+                (r"\ge", ">="), (r"\le", "<="), (r"\alpha", "alpha"), (r"\beta", "beta"),
+                (r"\lfloor", "floor("), (r"\rfloor", ")"), (r"\times", "x"), (r"\approx", "~"),
+                (r"\text{", ""), (r"$", ""), ("`", ""),
+            ]:
+                q_txt = q_txt.replace(old, new)
+                ans = ans.replace(old, new)
+            ans = re.sub(r"([A-Za-z0-9_]+)\}", r"\1", ans)
             cards.append(
                 {
                     "owner": owner,
                     "num": f"Q{m.group(1)}",
-                    "question": m.group(2).strip(),
+                    "question": q_txt,
                     "answer": ans,
                 }
             )
