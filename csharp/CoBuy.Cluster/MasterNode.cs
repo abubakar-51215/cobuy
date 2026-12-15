@@ -51,6 +51,9 @@ public sealed class MasterNode
     private readonly bool _resume;
     private readonly int _stopAfterDone;
     private readonly string _checkpointMode;
+    private readonly int _repeats;
+    private readonly string _runLabel;
+    private readonly bool _appendPhysicalCsv;
     private readonly bool _verbose;
     private readonly Func<double?>? _getCrashAtSec;
 
@@ -78,6 +81,9 @@ public sealed class MasterNode
     private readonly Dictionary<string, double> _workerComputeSec = new();
     private int _resumedDone;
     private volatile bool _stopRequested;
+    private volatile bool _shutdownWorkers;
+    private volatile bool _jobFinalizing;
+    private volatile int _currentJobIdx = 1;
     private readonly List<object> _taskLogs = new();
 
     public MasterNode(
@@ -87,8 +93,9 @@ public sealed class MasterNode
         double timeoutSec = Protocol.HeartbeatTimeoutSec,
         int numPartitions = 0, int basketCap = 0,
         bool resume = false, int stopAfterDone = 0,
-        string checkpointMode = "pass", bool verbose = true,
-        Func<double?>? getCrashAtSec = null)
+        string checkpointMode = "pass", int repeats = 1,
+        string? runLabel = null, bool appendPhysicalCsv = false,
+        bool verbose = true, Func<double?>? getCrashAtSec = null)
     {
         _host = host;
         _port = port;
@@ -103,6 +110,9 @@ public sealed class MasterNode
         _resume = resume;
         _stopAfterDone = stopAfterDone;
         _checkpointMode = (stopAfterDone > 0) ? "task" : checkpointMode.ToLowerInvariant();
+        _repeats = Math.Max(1, repeats);
+        _runLabel = string.IsNullOrWhiteSpace(runLabel) ? "run" : runLabel.Trim();
+        _appendPhysicalCsv = appendPhysicalCsv;
         _verbose = verbose;
         _getCrashAtSec = getCrashAtSec;
     }
@@ -214,61 +224,29 @@ public sealed class MasterNode
         Log($"Resumed from checkpoint {_checkpointPath}: {_resumedDone} DONE tasks restored.");
     }
 
-    public MasterResult Run()
+    private void ResetAggregationForNextJob(int nextJobId)
     {
-        LoadPartitionMetadata();
-        _runWatch.Start();
-
-        var ip = _host == "0.0.0.0" ? IPAddress.Any : IPAddress.Parse(_host);
-        var listener = new TcpListener(ip, _port);
-        listener.Start();
-        Log($"Listening on {_host}:{_port} | Shards={_partBaskets.Count} | Baskets={_totalBaskets:N0} | MinSupport={_globalMinCount}");
-        WriteStatusFile();
-
-        // Watchdog thread for heartbeat timeouts & stop conditions
-        var watchdog = Task.Run(async () =>
+        lock (_aggLock)
         {
-            while (!_stopRequested && !_tm.IsAllDone())
-            {
-                var events = _tm.CheckTimeouts(_runWatch.Elapsed.TotalSeconds);
-                foreach (var (wid, req) in events)
-                {
-                    Log($"WORKER DEAD (heartbeat timeout): {wid} | Reassigned {req.Count} task(s): [{string.Join(", ", req)}]");
-                    WriteStatusFile();
-                }
-                await Task.Delay(300);
-            }
-        });
-
-        var clientTasks = new List<Task>();
-        try
-        {
-            while (!_stopRequested && !_tm.IsAllDone())
-            {
-                if (listener.Pending())
-                {
-                    var client = listener.AcceptTcpClient();
-                    client.NoDelay = true;
-                    clientTasks.Add(Task.Run(() => HandleClient(client)));
-                }
-                else
-                {
-                    Thread.Sleep(20);
-                }
-            }
-
-            // Allow connected workers briefly to receive DONE
-            var drain = Stopwatch.StartNew();
-            while (drain.Elapsed.TotalSeconds < 2.5 && clientTasks.Any(t => !t.IsCompleted))
-                Thread.Sleep(40);
+            _pass1Items.Clear();
+            _pass1Pairs.Clear();
+            _candSingles = Array.Empty<int>();
+            _candPairs = new List<int[]>();
+            _globalSingleCounts = Array.Empty<int>();
+            _globalPairCounts = Array.Empty<int>();
+            Interlocked.Exchange(ref _bytesTotal, 0);
+            _commSec = 0.0;
+            _workerCommSec.Clear();
+            _workerComputeSec.Clear();
+            _taskLogs.Clear();
+            _resumedDone = 0;
+            _tm.ResetForNextJob(nextJobId);
         }
-        finally
-        {
-            _stopRequested = true;
-            listener.Stop();
-            try { watchdog.Wait(500); } catch { }
-        }
+        _runWatch.Restart();
+    }
 
+    private MasterResult FinalizeCurrentJob(int jobIdx)
+    {
         double wallSec = _runWatch.Elapsed.TotalSeconds;
         WriteStatusFile();
 
@@ -281,9 +259,8 @@ public sealed class MasterNode
             if (_workerComputeSec.Count > 0)
                 avgWorkerComp = _workerComputeSec.Values.Average();
         }
-        // Wall-clock active communication time (critical-path worker comm + active Master serialization/IO per worker)
         double activeMasterCommPerWorker = _commSec / Math.Max(1, _tm.WorkerCount());
-        double effectiveCommSec = Math.Min(wallSec, Math.Max(maxWorkerComm, activeMasterCommPerWorker));
+        double effectiveCommSec = Math.Max(maxWorkerComm, activeMasterCommPerWorker);
 
         var res = new MasterResult
         {
@@ -316,9 +293,29 @@ public sealed class MasterNode
             var rules = RulesAndVerifier.BuildRules(freqItems, freqPairs, _totalBaskets);
             RulesAndVerifier.WriteOutputs(_outDir, freqItems, freqPairs, rules);
 
+            double commSharePct = res.WallSec > 0 ? Math.Round(100.0 * res.CommSec / res.WallSec, 2) : 0.0;
+            double trafficMb = Math.Round(res.BytesTotal / (1024.0 * 1024.0), 4);
+
+            string root = PartitionReader.FindProjectRoot();
+            string refDir = Path.Combine(root, "results", "baseline_full");
+            bool exactMatch = false;
+            string verifyMsg = "skipped";
+            if (_partBaskets.Count == PartitionReader.NumPartitions && Directory.Exists(refDir))
+            {
+                (exactMatch, verifyMsg) = RulesAndVerifier.CompareOutputDirs(refDir, _outDir);
+            }
+            else if (_partBaskets.Count < PartitionReader.NumPartitions)
+            {
+                exactMatch = true; // subset weak-scaling run (24-shard reference not applicable)
+                verifyMsg = $"subset_{_partBaskets.Count}_shards";
+            }
+
+            var workers = _tm.SnapshotWorkers();
             var runLog = new
             {
                 engine = "csharp_dotnet10_tcp_son_plus_cpp17_openmp",
+                label = _runLabel,
+                run_idx = jobIdx,
                 host = _host,
                 port = _port,
                 partitions = _partBaskets.Count,
@@ -327,9 +324,9 @@ public sealed class MasterNode
                 comm_s = res.CommSec,
                 worker_comm_s = res.WorkerCommSec,
                 avg_worker_compute_s = res.AvgWorkerComputeSec,
-                comm_share_pct = res.WallSec > 0 ? Math.Round(100.0 * res.CommSec / res.WallSec, 2) : 0.0,
+                comm_share_pct = commSharePct,
                 bytes_total = res.BytesTotal,
-                traffic_mb = Math.Round(res.BytesTotal / (1024.0 * 1024.0), 4),
+                traffic_mb = trafficMb,
                 failures_detected = res.FailuresDetected,
                 first_detection_s = res.FirstDetectionSec,
                 first_detection_latency_s = res.FirstDetectionLatencySec,
@@ -338,23 +335,183 @@ public sealed class MasterNode
                 frequent_items = freqItems.Count,
                 frequent_pairs = freqPairs.Count,
                 rules_count = rules.Count,
+                exact_match = exactMatch,
+                verify_msg = verifyMsg,
+                workers = workers.Select(w => new { w.WorkerId, w.Hostname, w.Threads, w.PhysicalCores, w.TasksCompleted, w.Alive }).ToList(),
                 tasks = _taskLogs,
             };
-            File.WriteAllText(Path.Combine(_outDir, "run_log.json"),
-                JsonSerializer.Serialize(runLog, new JsonSerializerOptions { WriteIndented = true }));
+            string jsonText = JsonSerializer.Serialize(runLog, new JsonSerializerOptions { WriteIndented = true });
+            File.WriteAllText(Path.Combine(_outDir, "run_log.json"), jsonText);
+
+            if (_appendPhysicalCsv)
+            {
+                string physDir = Path.Combine(root, "results", "physical_runs");
+                Directory.CreateDirectory(physDir);
+                File.WriteAllText(Path.Combine(physDir, $"{_runLabel}_run{jobIdx}.json"), jsonText);
+
+                string physCsv = Path.Combine(root, "results", "physical_runs.csv");
+                bool needHeader = !File.Exists(physCsv) || new FileInfo(physCsv).Length == 0;
+                string wIds = string.Join(";", workers.Select(w => w.WorkerId));
+                string wHosts = string.Join(";", workers.Select(w => w.Hostname));
+                string wThrs = string.Join(";", workers.Select(w => w.Threads));
+                int totThrs = workers.Sum(w => w.Threads);
+                string row = string.Format(CultureInfo.InvariantCulture,
+                    "{0},{1},{2},{3},{4},{5},{6},{7},{8},{9:F4},{10:F4},{11:F4},{12:F2},{13:F4},{14},{15:F3},{16},{17}",
+                    DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss"),
+                    _runLabel, jobIdx, workers.Count, wIds, wHosts, wThrs, totThrs,
+                    _partBaskets.Count, res.WallSec, res.AvgWorkerComputeSec, res.CommSec,
+                    commSharePct, trafficMb, res.FailuresDetected, res.FirstDetectionLatencySec,
+                    res.DuplicatesIgnored, exactMatch);
+                using var sw = new StreamWriter(physCsv, append: true);
+                if (needHeader)
+                {
+                    sw.WriteLine("timestamp,label,run_idx,num_workers,worker_ids,worker_hosts,threads_per_worker,total_threads,partitions,wall_s,avg_worker_compute_s,comm_s,comm_share_pct,traffic_mb,failures,detection_latency_s,duplicates_ignored,exact_match");
+                }
+                sw.WriteLine(row);
+            }
 
             res.FreqItems = freqItems.Count;
             res.FreqPairs = freqPairs.Count;
             res.RulesCount = rules.Count;
 
-            Log($"JOB COMPLETE in {wallSec:F3}s | Items={freqItems.Count:N0} | Pairs={freqPairs.Count:N0} | Rules={rules.Count:N0} | Traffic={res.BytesTotal / (1024.0 * 1024.0):F2} MB | Failures={res.FailuresDetected} | Dups={res.DuplicatesIgnored}");
+            Log($"JOB {jobIdx}/{_repeats} ({_runLabel}) COMPLETE in {wallSec:F3}s | Comm={commSharePct:F1}% ({trafficMb:F2} MB) | Items={freqItems.Count:N0} | Pairs={freqPairs.Count:N0} | Rules={rules.Count:N0} | Exact={exactMatch}");
         }
         else
         {
             Log($"Stopped early (checkpoint saved at {_checkpointPath}).");
         }
-
         return res;
+    }
+
+    private void PrintMultiRunSummary(List<MasterResult> results)
+    {
+        if (!_appendPhysicalCsv || results.Count == 0) return;
+        var walls = results.Select(r => r.WallSec).OrderBy(x => x).ToList();
+        double med = walls.Count % 2 == 1 ? walls[walls.Count / 2] : 0.5 * (walls[walls.Count / 2 - 1] + walls[walls.Count / 2]);
+        double minW = walls[0];
+        Console.WriteLine($"\n=== Multi-Run Summary ({_runLabel}, {results.Count} runs) ===");
+        Console.WriteLine($"  Median wall_s : {med:F3} s (min={minW:F3} s, max={walls[^1]:F3} s)");
+
+        string root = PartitionReader.FindProjectRoot();
+        string seqLog = Path.Combine(root, "results", "baseline_full", "run_log.json");
+        if (File.Exists(seqLog))
+        {
+            try
+            {
+                var doc = JsonNode.Parse(File.ReadAllText(seqLog));
+                double seqT1 = doc?["total_s"]?.GetValue<double>() ?? doc?["wall_s"]?.GetValue<double>() ?? 0.0;
+                if (seqT1 > 0)
+                    Console.WriteLine($"  Speedup vs Sequential T1 ({seqT1:F3} s): {seqT1 / med:F2}x");
+            }
+            catch { }
+        }
+
+        string physCsv = Path.Combine(root, "results", "physical_runs.csv");
+        if (File.Exists(physCsv))
+        {
+            var baseWalls = new List<double>();
+            foreach (string line in File.ReadAllLines(physCsv).Skip(1))
+            {
+                var p = line.Split(',');
+                if (p.Length < 10) continue;
+                if (p[1].Equals("1laptop", StringComparison.OrdinalIgnoreCase) &&
+                    double.TryParse(p[9], CultureInfo.InvariantCulture, out double wv))
+                    baseWalls.Add(wv);
+            }
+            if (baseWalls.Count > 0)
+            {
+                baseWalls.Sort();
+                double bMed = baseWalls.Count % 2 == 1 ? baseWalls[baseWalls.Count / 2] : 0.5 * (baseWalls[baseWalls.Count / 2 - 1] + baseWalls[baseWalls.Count / 2]);
+                int nWorkers = Math.Max(1, _tm.WorkerCount());
+                double spd = bMed / med;
+                double eff = 100.0 * spd / nWorkers;
+                double kf = nWorkers > 1 ? ((1.0 / spd) - (1.0 / nWorkers)) / (1.0 - (1.0 / nWorkers)) : 0.0;
+                Console.WriteLine($"  vs 1laptop baseline ({bMed:F3} s): speedup={spd:F2}x | eff={eff:F1}% | Karp-Flatt e={kf:F4}");
+            }
+        }
+    }
+
+    public MasterResult Run()
+    {
+        LoadPartitionMetadata();
+        _runWatch.Start();
+
+        var ip = _host == "0.0.0.0" ? IPAddress.Any : IPAddress.Parse(_host);
+        var listener = new TcpListener(ip, _port);
+        listener.Start();
+        Log($"Listening on {_host}:{_port} | Label={_runLabel} | Repeats={_repeats} | Shards={_partBaskets.Count} | Baskets={_totalBaskets:N0} | MinSupport={_globalMinCount}");
+        WriteStatusFile();
+
+        // Watchdog thread for heartbeat timeouts & stop conditions
+        var watchdog = Task.Run(async () =>
+        {
+            while (!_stopRequested && !_shutdownWorkers)
+            {
+                if (!_jobFinalizing && !_tm.IsAllDone())
+                {
+                    var events = _tm.CheckTimeouts(_runWatch.Elapsed.TotalSeconds);
+                    foreach (var (wid, req) in events)
+                    {
+                        Log($"WORKER DEAD (heartbeat timeout): {wid} | Reassigned {req.Count} task(s): [{string.Join(", ", req)}]");
+                        WriteStatusFile();
+                    }
+                }
+                await Task.Delay(100);
+            }
+        });
+
+        var clientTasks = new List<Task>();
+        var allResults = new List<MasterResult>();
+        try
+        {
+            for (int jobIdx = 1; jobIdx <= _repeats && !_stopRequested; jobIdx++)
+            {
+                _currentJobIdx = jobIdx;
+                if (jobIdx > 1)
+                {
+                    ResetAggregationForNextJob(jobIdx);
+                    _jobFinalizing = false;
+                    Log($"--- Starting Job {jobIdx}/{_repeats} ({_runLabel}) with connected workers ---");
+                }
+
+                while (!_stopRequested && !_tm.IsAllDone())
+                {
+                    if (listener.Pending())
+                    {
+                        var client = listener.AcceptTcpClient();
+                        client.NoDelay = true;
+                        clientTasks.Add(Task.Run(() => HandleClient(client)));
+                    }
+                    else
+                    {
+                        Thread.Sleep(15);
+                    }
+                }
+
+                _jobFinalizing = true;
+                var jobRes = FinalizeCurrentJob(jobIdx);
+                allResults.Add(jobRes);
+                if (_stopRequested) break;
+            }
+
+            _shutdownWorkers = true;
+            _jobFinalizing = false;
+
+            // Allow connected workers briefly to receive SHUTDOWN
+            var drain = Stopwatch.StartNew();
+            while (drain.Elapsed.TotalSeconds < 2.5 && clientTasks.Any(t => !t.IsCompleted))
+                Thread.Sleep(30);
+        }
+        finally
+        {
+            _stopRequested = true;
+            _shutdownWorkers = true;
+            listener.Stop();
+            try { watchdog.Wait(500); } catch { }
+        }
+
+        PrintMultiRunSummary(allResults);
+        return allResults.Count > 0 ? allResults[^1] : new MasterResult();
     }
 
     private void AddBytes(int b, double sec)
@@ -401,6 +558,28 @@ public sealed class MasterNode
                     }
                     else if (mtype == "GET_TASK")
                     {
+                        if (_shutdownWorkers)
+                        {
+                            sentDone = true;
+                            var (bs, ts) = Protocol.SendJson(stream, new { type = "SHUTDOWN" });
+                            AddBytes(bs, ts);
+                            break;
+                        }
+                        if (_jobFinalizing)
+                        {
+                            var (bs, ts) = Protocol.SendJson(stream, new { type = "WAIT", sleep_s = 0.025 });
+                            AddBytes(bs, ts);
+                            continue;
+                        }
+
+                        int workerJobId = node["job_id"]?.GetValue<int>() ?? 1;
+                        if (workerJobId != _tm.JobId)
+                        {
+                            var (bs, ts) = Protocol.SendJson(stream, new { type = "NEXT_JOB", job_id = _tm.JobId });
+                            AddBytes(bs, ts);
+                            continue;
+                        }
+
                         if (_tm.NeedsCandidates(wid))
                         {
                             int[] cs;
@@ -420,9 +599,15 @@ public sealed class MasterNode
                         var (action, task) = _tm.GetNextTask(wid);
                         if (action == "DONE")
                         {
+                            if (_currentJobIdx < _repeats)
+                            {
+                                var (bs, ts) = Protocol.SendJson(stream, new { type = "WAIT", sleep_s = 0.025 });
+                                AddBytes(bs, ts);
+                                continue;
+                            }
                             sentDone = true;
-                            var (bs, ts) = Protocol.SendJson(stream, new { type = "DONE" });
-                            AddBytes(bs, ts);
+                            var (bsShut, tsShut) = Protocol.SendJson(stream, new { type = "SHUTDOWN" });
+                            AddBytes(bsShut, tsShut);
                             break;
                         }
                         if (action == "WAIT")

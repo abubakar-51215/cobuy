@@ -19,10 +19,12 @@ public static class Program
         string? checkpointPath = null;
         string? statusFile = null;
         string checkpointMode = "pass";
+        string runLabel = "run";
         double supportRatio = PartitionReader.DefaultSupportRatio;
         int threads = 4;
         int numPartitions = 0;
-        int repeats = 5;
+        int repeats = 1;
+        bool repeatsExplicit = false;
         double demoDelay = 0.0;
         double reconnectTimeout = 60.0;
         bool resume = false;
@@ -42,11 +44,12 @@ public static class Program
                 case "--out": outDir = args[++i]; break;
                 case "--checkpoint": checkpointPath = args[++i]; break;
                 case "--checkpoint-mode": checkpointMode = args[++i]; break;
+                case "--label": runLabel = args[++i]; break;
                 case "--status-file": statusFile = args[++i]; break;
                 case "--support": supportRatio = double.Parse(args[++i], CultureInfo.InvariantCulture); break;
                 case "--threads": threads = int.Parse(args[++i]); break;
                 case "--num-partitions": numPartitions = int.Parse(args[++i]); break;
-                case "--repeats": repeats = int.Parse(args[++i]); break;
+                case "--repeats": repeats = int.Parse(args[++i]); repeatsExplicit = true; break;
                 case "--demo-delay": demoDelay = double.Parse(args[++i], CultureInfo.InvariantCulture); break;
                 case "--reconnect-timeout": reconnectTimeout = double.Parse(args[++i], CultureInfo.InvariantCulture); break;
                 case "--resume": resume = true; break;
@@ -70,10 +73,16 @@ public static class Program
                     numPartitions: numPartitions,
                     resume: resume,
                     checkpointMode: checkpointMode,
+                    repeats: repeats,
+                    runLabel: runLabel,
+                    appendPhysicalCsv: true,
                     verbose: true);
                 m.Run();
                 return 0;
             }
+            case "summarize-physical":
+            case "--summarize-physical":
+                return SummarizePhysicalRuns(root);
             case "worker":
             {
                 WorkerNode.Run(masterHost, port, workerId, partitionsDir, threads,
@@ -103,7 +112,7 @@ public static class Program
                 return Benchmarks.RunFaultSuite(root);
             case "--bench-scaling":
             case "bench-scaling":
-                return Benchmarks.RunScalingSuite(root, repeats, threads);
+                return Benchmarks.RunScalingSuite(root, repeatsExplicit ? repeats : 5, threads);
             case "--net-probe":
             case "net-probe":
                 if (probeServer) return Benchmarks.RunNetProbeServer(port == Protocol.DefaultMasterPort ? 5190 : port);
@@ -123,11 +132,94 @@ public static class Program
             default:
                 Console.WriteLine("CoBuy.Cluster — C# .NET 10 Distributed SON Master/Worker");
                 Console.WriteLine("Usage:");
-                Console.WriteLine("  CoBuy.Cluster master --host 0.0.0.0 --port 5000 --out results/distributed_full [--checkpoint-mode pass|task]");
-                Console.WriteLine("  CoBuy.Cluster worker --master-host <IP> --master-port 5000 --worker-id W2_Ahmad --threads 6");
+                Console.WriteLine("  CoBuy.Cluster master --host 0.0.0.0 --port 5000 --label 3laptops --repeats 5 --out results/distributed_full");
+                Console.WriteLine("  CoBuy.Cluster worker --master-host <IP> --master-port 5000 --worker-id W2_Ahmad --threads 12");
+                Console.WriteLine("  CoBuy.Cluster summarize-physical");
                 Console.WriteLine("  CoBuy.Cluster net-probe [--server | --client <MASTER_IP>] [--port 5190]");
                 Console.WriteLine("  CoBuy.Cluster test-fault | bench-scaling | env-check | demo-failure");
                 return 0;
         }
+    }
+
+    private static int SummarizePhysicalRuns(string root)
+    {
+        string inCsv = Path.Combine(root, "results", "physical_runs.csv");
+        string outCsv = Path.Combine(root, "results", "physical_runs_summary.csv");
+        if (!File.Exists(inCsv))
+        {
+            Console.Error.WriteLine($"ERROR: {inCsv} not found. Run physical cluster jobs first.");
+            return 1;
+        }
+
+        double seqT1 = 0.0;
+        string seqLog = Path.Combine(root, "results", "baseline_full", "run_log.json");
+        if (File.Exists(seqLog))
+        {
+            try
+            {
+                var j = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(seqLog));
+                seqT1 = j?["total_s"]?.GetValue<double>() ?? j?["wall_s"]?.GetValue<double>() ?? 0.0;
+            }
+            catch { }
+        }
+
+        var groups = new Dictionary<string, List<(int Workers, int TotalThr, int Shards, double Wall, double Comp, double CommPct, double Mb, bool Exact)>>(StringComparer.OrdinalIgnoreCase);
+        foreach (string line in File.ReadAllLines(inCsv).Skip(1))
+        {
+            if (string.IsNullOrWhiteSpace(line)) continue;
+            var p = line.Split(',');
+            if (p.Length < 18) continue;
+            string lbl = p[1];
+            int nw = int.Parse(p[3], CultureInfo.InvariantCulture);
+            int tt = int.Parse(p[7], CultureInfo.InvariantCulture);
+            int sh = int.Parse(p[8], CultureInfo.InvariantCulture);
+            double w = double.Parse(p[9], CultureInfo.InvariantCulture);
+            double comp = double.Parse(p[10], CultureInfo.InvariantCulture);
+            double cp = double.Parse(p[12], CultureInfo.InvariantCulture);
+            double mb = double.Parse(p[13], CultureInfo.InvariantCulture);
+            bool ex = bool.Parse(p[17]);
+            if (!groups.ContainsKey(lbl)) groups[lbl] = new();
+            groups[lbl].Add((nw, tt, sh, w, comp, cp, mb, ex));
+        }
+
+        static double Med(List<double> v)
+        {
+            v.Sort();
+            return v.Count % 2 == 1 ? v[v.Count / 2] : 0.5 * (v[v.Count / 2 - 1] + v[v.Count / 2]);
+        }
+
+        double base1Laptop = 0.0;
+        if (groups.TryGetValue("1laptop", out var g1) && g1.Count > 0)
+            base1Laptop = Med(g1.Select(x => x.Wall).ToList());
+
+        var rows = new List<string>
+        {
+            "label,runs,num_workers,total_threads,partitions,min_wall_s,median_wall_s,median_comp_s,median_comm_pct,median_traffic_mb,speedup_vs_seq,speedup_vs_1laptop,efficiency_vs_1laptop_pct,karp_flatt_e,all_exact"
+        };
+        Console.WriteLine("=== Physical 3-Laptop Runs Summary ===");
+        foreach (var kv in groups)
+        {
+            var g = kv.Value;
+            double medW = Med(g.Select(x => x.Wall).ToList());
+            double minW = g.Min(x => x.Wall);
+            double medComp = Med(g.Select(x => x.Comp).ToList());
+            double medComm = Med(g.Select(x => x.CommPct).ToList());
+            double medMb = Med(g.Select(x => x.Mb).ToList());
+            int nw = g[^1].Workers;
+            int tt = g[^1].TotalThr;
+            int sh = g[^1].Shards;
+            bool allEx = g.All(x => x.Exact);
+            double spdSeq = seqT1 > 0 ? seqT1 / medW : 0.0;
+            double spd1 = base1Laptop > 0 ? base1Laptop / medW : 0.0;
+            double eff1 = (base1Laptop > 0 && nw > 0) ? 100.0 * spd1 / nw : 0.0;
+            double kf = (base1Laptop > 0 && nw > 1 && spd1 > 0) ? ((1.0 / spd1) - (1.0 / nw)) / (1.0 - (1.0 / nw)) : 0.0;
+            rows.Add(string.Format(CultureInfo.InvariantCulture,
+                "{0},{1},{2},{3},{4},{5:F4},{6:F4},{7:F4},{8:F2},{9:F3},{10:F3},{11:F3},{12:F1},{13:F4},{14}",
+                kv.Key, g.Count, nw, tt, sh, minW, medW, medComp, medComm, medMb, spdSeq, spd1, eff1, kf, allEx));
+            Console.WriteLine($"  {kv.Key,-18} | n={g.Count} | W={nw} ({tt}T, {sh}sh) | med={medW:F3}s (min={minW:F3}s) | comm={medComm:F1}% | vs1L={spd1:F2}x ({eff1:F1}%, KF={kf:F3}) | exact={allEx}");
+        }
+        File.WriteAllLines(outCsv, rows);
+        Console.WriteLine($"Saved {outCsv}");
+        return 0;
     }
 }

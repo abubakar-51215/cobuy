@@ -46,6 +46,7 @@ public sealed class TaskManager
     private readonly Stopwatch _clock = Stopwatch.StartNew();
 
     public int CurrentPass { get; private set; } = 1;
+    public int JobId { get; private set; } = 1;
     public int DuplicatesIgnored { get; private set; }
 
     public TaskManager(IEnumerable<int> partitionIds, Dictionary<int, long> weights, double timeoutSec = 6.0)
@@ -58,6 +59,50 @@ public sealed class TaskManager
             string id2 = $"P2_{pid:D2}";
             _tasks[id1] = new TaskRecord { TaskId = id1, PassNum = 1, PartitionId = pid, Weight = w };
             _tasks[id2] = new TaskRecord { TaskId = id2, PassNum = 2, PartitionId = pid, Weight = w };
+        }
+    }
+
+    public void ResetForNextJob(int nextJobId)
+    {
+        lock (_lock)
+        {
+            JobId = nextJobId;
+            CurrentPass = 1;
+            DuplicatesIgnored = 0;
+            _failures.Clear();
+            foreach (var t in _tasks.Values)
+            {
+                t.State = "PENDING";
+                t.WorkerId = null;
+                t.Attempts = 0;
+            }
+            foreach (var w in _workers.Values)
+            {
+                w.HasCandidates = false;
+                w.TasksCompleted = 0;
+                w.LastHeartbeatSec = NowSec();
+            }
+        }
+    }
+
+    public List<WorkerInfo> SnapshotWorkers()
+    {
+        lock (_lock)
+        {
+            return _workers.Values
+                .OrderBy(w => w.WorkerId, StringComparer.Ordinal)
+                .Select(w => new WorkerInfo
+                {
+                    WorkerId = w.WorkerId,
+                    Hostname = w.Hostname,
+                    Threads = w.Threads,
+                    PhysicalCores = w.PhysicalCores,
+                    Alive = w.Alive,
+                    LastHeartbeatSec = w.LastHeartbeatSec,
+                    TasksCompleted = w.TasksCompleted,
+                    HasCandidates = w.HasCandidates,
+                })
+                .ToList();
         }
     }
 

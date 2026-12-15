@@ -30,6 +30,7 @@ public sealed class WorkerNode
         int[] candPairFlat = Array.Empty<int>();
         int numCandPairs = 0;
         int tasksDone = 0;
+        int currentJobId = 1;
         bool jobFinished = false;
         bool simulatedCrashTriggered = false;
         int reconnects = 0;
@@ -112,17 +113,28 @@ public sealed class WorkerNode
                 while (true)
                 {
                     var reqSw = Stopwatch.StartNew();
-                    var (_, sGet) = Protocol.SendJson(stream, new { type = "GET_TASK", worker_id = workerId });
+                    var (_, sGet) = Protocol.SendJson(stream, new { type = "GET_TASK", worker_id = workerId, job_id = currentJobId });
                     var (msg, _, rGet) = Protocol.RecvJson(stream);
                     reqSw.Stop();
                     if (msg == null) throw new IOException("Master closed connection");
 
                     string mtype = msg["type"]?.GetValue<string>() ?? "";
-                    if (mtype == "DONE")
+                    if (mtype == "DONE" || mtype == "SHUTDOWN")
                     {
-                        Log($"Received DONE after {tasksDone} tasks.");
+                        Log($"Received {mtype} after {tasksDone} tasks.");
                         jobFinished = true;
                         break;
+                    }
+                    if (mtype == "NEXT_JOB")
+                    {
+                        currentJobId = msg["job_id"]?.GetValue<int>() ?? (currentJobId + 1);
+                        candSingles = Array.Empty<int>();
+                        candItems = Array.Empty<int>();
+                        candPairFlat = Array.Empty<int>();
+                        numCandPairs = 0;
+                        pendingCommSec = 0.0;
+                        Log($"Switching to Job #{currentJobId} (staying connected, cleared cached candidates)");
+                        continue;
                     }
                     if (mtype == "WAIT")
                     {

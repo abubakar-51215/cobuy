@@ -111,20 +111,21 @@ scripts\run_web.bat
 ```
 
 ### Step 5 — Running Across All Three Physical Laptops (Hotspot / LAN)
-1. **Laptop 1 — Abubakar (Master + Worker 1):** Turn on Windows 11 Mobile Hotspot, run `scripts\setup_firewall.bat` once as Administrator (allows TCP ports `5000` and `5190`), check hotspot IP via `ipconfig` (usually `192.168.137.1`), then run:
+Plug all three laptops into AC power and set Windows Power Mode to **Best performance**.
+1. **Wi-Fi Network Probe ($\alpha$ latency & $\beta$ bandwidth):**
+   - Abubakar: `scripts\run_net_probe_wifi.bat server`
+   - Ahmad or Umer: `scripts\run_net_probe_wifi.bat client 192.168.137.1`
+2. **Multi-Run Strong & Weak Scaling (workers stay connected across all 5 repeats; results append to `results\physical_runs.csv`):**
+   - **1 Laptop (5 runs):** `scripts\run_master.bat 1laptop 5 24`
+   - **2 Laptops (5 runs):** `scripts\run_master.bat 2laptops 5 24` + Ahmad runs `scripts\run_worker_ahmad.bat 192.168.137.1`
+   - **3 Laptops (5 runs):** `scripts\run_master.bat 3laptops 5 24` + Ahmad + Umer (`scripts\run_worker_umer.bat 192.168.137.1`)
+   - **Weak Scaling (8 / 16 / 24 shards):** `scripts\run_master.bat weak_1laptop 5 8`, `weak_2laptops 5 16`, `weak_3laptops 5 24`
+3. **Fault-Tolerance Demo:** Run `scripts\run_master.bat fault_ctrlc 1 24` with all 3 laptops and press `Ctrl+C` (or turn Wi-Fi off) on Umer's laptop mid-run.
+4. **Summarize Physical Runs for Table 5:**
    ```bat
-   scripts\run_master.bat
+   csharp\dist\cluster\CoBuy.Cluster.exe summarize-physical
    ```
-2. **Laptop 2 — Ahmad (Worker 2):** Connect to Abubakar's hotspot and run:
-   ```bat
-   scripts\run_worker_ahmad.bat 192.168.137.1
-   ```
-3. **Laptop 3 — Umer (Worker 3):** Connect to Abubakar's hotspot and run:
-   ```bat
-   scripts\run_worker_umer.bat 192.168.137.1
-   ```
-   To measure actual Wi-Fi latency ($\alpha$) and bandwidth ($\beta$), run `scripts\run_net_probe_wifi.bat server` on Abubakar's laptop and `scripts\run_net_probe_wifi.bat client 192.168.137.1` on Ahmad's or Umer's laptop (saves `results\net_probe_wifi.json` and `.csv`).
-   To demonstrate live fault tolerance, press `Ctrl+C` on Umer's laptop mid-run — Master detects the disconnect, reassigns Umer's partitions to Abubakar and Ahmad, and finishes with an exact match against `results\baseline_full\`.
+   Full step-by-step details are in [docs/NETWORK_SETUP.md](docs/NETWORK_SETUP.md).
 
 ---
 
