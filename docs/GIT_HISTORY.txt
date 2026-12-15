@@ -1,3 +1,14 @@
+e075ade | 2026-12-15 23:58:10 +0500 | Abubakar | Docs: clone Part 1 proposal cover page and rewrite Part 2 & Part 3 reports in simple humanized English
+ docs/CoBuy_CCP_Part2_Progress_Report.docx | Bin 175932 -> 266587 bytes
+ docs/CoBuy_CCP_Part2_Progress_Report.pdf  | Bin 193696 -> 159424 bytes
+ docs/CoBuy_CCP_Part3_Final_Report.docx    | Bin 593106 -> 682680 bytes
+ docs/CoBuy_CCP_Part3_Final_Report.pdf     | Bin 702324 -> 704417 bytes
+ 4 files changed, 0 insertions(+), 0 deletions(-)
+
+be30f23 | 2026-12-15 23:53:44 +0500 | Abubakar | Docs: regenerate UTF-8 GIT_HISTORY.txt after Round 4 single-session benchmarks
+ docs/GIT_HISTORY.txt | 31 +++++++++++++++++++++++++++++++
+ 1 file changed, 31 insertions(+)
+
 5311a04 | 2026-12-15 23:53:43 +0500 | Abubakar | Fix Round 4: single-session benchmarks with power-state telemetry, updated reports & figures
  README.md                                 |   6 +-
  docs/CoBuy_CCP_Part2_Progress_Report.docx | Bin 176171 -> 175932 bytes
