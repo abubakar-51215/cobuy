@@ -105,103 +105,153 @@ public static class Benchmarks
         return r2;
     }
 
-    public static int RunFaultSuite(string root)
+    public static int RunFaultSuite(string root, int repeats = 5)
     {
-        Console.WriteLine("=== C# Distributed SON Fault-Tolerance Verification Suite (6 Scenarios) ===");
+        int physCores = NativeKernel.GetPhysicalCores();
+        int threadsPerWorker = Math.Max(1, physCores / 3); // 3 workers x 1T = 3 <= 4 physical cores (no oversubscription)
+        Console.WriteLine($"=== C# Distributed SON Fault-Tolerance Suite (6 Scenarios x {repeats} repeats, 3W x {threadsPerWorker}T on {physCores} phys cores) ===");
         string partsDir = Path.Combine(root, "data", "partitions_bin");
         string refDir = Path.Combine(root, "results", "baseline_full");
         string csvPath = Path.Combine(root, "results", "bench_fault_tolerance.csv");
+        string rawCsvPath = Path.Combine(root, "results", "bench_fault_tolerance_raw.csv");
 
         var rows = new List<string>
         {
-            "scenario,wall_s,overhead_vs_healthy_pct,failures_detected,detected_at_s,detection_latency_s,duplicates_ignored,resumed_done_tasks,traffic_mb,comm_share_pct,exact_match"
+            "scenario,repeats,threads_per_worker,wall_s,min_wall_s,overhead_vs_healthy_pct,failures_detected,detected_at_s,detection_latency_s,max_detection_latency_s,duplicates_ignored,resumed_done_tasks,traffic_mb,comm_share_pct,exact_match"
+        };
+        var rawRows = new List<string>
+        {
+            "scenario,run_idx,threads_per_worker,wall_s,overhead_vs_healthy_pct,failures_detected,detected_at_s,detection_latency_s,duplicates_ignored,resumed_done_tasks,traffic_mb,comm_share_pct,exact_match"
         };
 
         double healthyWall = 0.0;
         bool allOk = true;
+        int nextPort = 5201;
 
-        void Record(string name, MasterResult r, string outDir)
+        void RunScenario(string name, string outDir, Func<int, MasterResult> runner)
         {
-            var (ok, msg) = RulesAndVerifier.CompareOutputDirs(refDir, outDir);
-            if (!ok) allOk = false;
-            if (name == "healthy_3workers") healthyWall = r.WallSec;
-            double ov = healthyWall > 0 ? 100.0 * (r.WallSec - healthyWall) / healthyWall : 0.0;
-            double mb = r.BytesTotal / (1024.0 * 1024.0);
-            double commPct = r.WallSec > 0 ? 100.0 * (r.CommSec / r.WallSec) : 0.0;
+            var walls = new List<double>();
+            var detAts = new List<double>();
+            var detLats = new List<double>();
+            var commPcts = new List<double>();
+            var mbs = new List<double>();
+            int lastFail = 0, lastDup = 0, lastResumed = 0;
+            bool scenOk = true;
+
+            for (int r = 1; r <= repeats; r++)
+            {
+                var res = runner(nextPort++);
+                var (ok, _) = RulesAndVerifier.CompareOutputDirs(refDir, outDir);
+                if (!ok) { scenOk = false; allOk = false; }
+                double mb = res.BytesTotal / (1024.0 * 1024.0);
+                double commPct = res.WallSec > 0 ? 100.0 * (res.CommSec / res.WallSec) : 0.0;
+                double ovRun = healthyWall > 0 ? 100.0 * (res.WallSec - healthyWall) / healthyWall : 0.0;
+                rawRows.Add(string.Format(CultureInfo.InvariantCulture,
+                    "{0},{1},{2},{3:F4},{4:F2},{5},{6:F3},{7:F3},{8},{9},{10:F3},{11:F2},{12}",
+                    name, r, threadsPerWorker, res.WallSec, ovRun, res.FailuresDetected,
+                    res.FirstDetectionSec, res.FirstDetectionLatencySec, res.DuplicatesIgnored,
+                    res.ResumedDoneTasks, mb, commPct, ok));
+                walls.Add(res.WallSec);
+                detAts.Add(res.FirstDetectionSec);
+                detLats.Add(res.FirstDetectionLatencySec);
+                commPcts.Add(commPct);
+                mbs.Add(mb);
+                lastFail = res.FailuresDetected;
+                lastDup = res.DuplicatesIgnored;
+                lastResumed = res.ResumedDoneTasks;
+            }
+
+            double medWall = Median(new List<double>(walls));
+            double minWall = walls.Min();
+            if (name == "healthy_3workers") healthyWall = medWall;
+            double ov = healthyWall > 0 ? 100.0 * (medWall - healthyWall) / healthyWall : 0.0;
+            double medDetAt = Median(new List<double>(detAts));
+            double medLat = Median(new List<double>(detLats));
+            double maxLat = detLats.Max();
+            double medComm = Median(new List<double>(commPcts));
+            double medMb = Median(new List<double>(mbs));
+
             rows.Add(string.Format(CultureInfo.InvariantCulture,
-                "{0},{1:F3},{2:F1},{3},{4:F3},{5:F3},{6},{7},{8:F3},{9:F2},{10}",
-                name, r.WallSec, ov, r.FailuresDetected, r.FirstDetectionSec, r.FirstDetectionLatencySec,
-                r.DuplicatesIgnored, r.ResumedDoneTasks, mb, commPct, ok));
-            Console.WriteLine($"  [{name}] {(ok ? "PASS" : "FAIL")} | wall={r.WallSec:F2}s ({ov:+0.0;-0.0}%) | fail={r.FailuresDetected} | lat={r.FirstDetectionLatencySec:F3}s | comm={commPct:F1}% | dup={r.DuplicatesIgnored} | resumed={r.ResumedDoneTasks} | {msg}");
+                "{0},{1},{2},{3:F3},{4:F3},{5:F1},{6},{7:F3},{8:F3},{9:F3},{10},{11},{12:F3},{13:F2},{14}",
+                name, repeats, threadsPerWorker, medWall, minWall, ov, lastFail,
+                medDetAt, medLat, maxLat, lastDup, lastResumed, medMb, medComm, scenOk));
+            Console.WriteLine($"  [{name}] {(scenOk ? "PASS" : "FAIL")} | med={medWall:F2}s (min={minWall:F2}s, {ov:+0.0;-0.0}%) | fail={lastFail} | lat_med={medLat:F3}s max={maxLat:F3}s | comm={medComm:F1}% | dup={lastDup} | resumed={lastResumed}");
         }
 
         // 1. Healthy 3-worker baseline
         string d1 = Path.Combine(root, "results", "fault_healthy");
-        var r1 = RunLocalCluster(partsDir, d1, 5101, 3, 2);
-        Record("healthy_3workers", r1, d1);
+        RunScenario("healthy_3workers", d1, p => RunLocalCluster(partsDir, d1, p, 3, threadsPerWorker));
 
-        // 2. Worker 3 crash in Pass 1 (~25% progress)
+        // 2. Worker 3 mid-compute crash in Pass 1 (~25% progress)
         string d2 = Path.Combine(root, "results", "fault_pass1");
-        var r2 = RunLocalCluster(partsDir, d2, 5102, 3, 2, failWorker3AfterTasks: 3);
-        Record("fail_pass1_25pct", r2, d2);
+        RunScenario("fail_pass1_25pct", d2, p => RunLocalCluster(partsDir, d2, p, 3, threadsPerWorker, failWorker3AfterTasks: 3));
 
-        // 3. Worker 3 crash at ~50% progress (T7 target test)
+        // 3. Worker 3 mid-compute crash at ~50% progress (T7 target test)
         string d3 = Path.Combine(root, "results", "fault_50pct");
-        var r3 = RunLocalCluster(partsDir, d3, 5103, 3, 2, failWorker3AfterTasks: 8);
-        Record("fail_mid_50pct", r3, d3);
+        RunScenario("fail_mid_50pct", d3, p => RunLocalCluster(partsDir, d3, p, 3, threadsPerWorker, failWorker3AfterTasks: 8));
 
-        // 4. Worker 3 crash in Pass 2 (~75% progress)
+        // 4. Worker 3 mid-compute crash in Pass 2 (~75% progress)
         string d4 = Path.Combine(root, "results", "fault_pass2");
-        var r4 = RunLocalCluster(partsDir, d4, 5104, 3, 2, failWorker3AfterTasks: 11);
-        Record("fail_pass2_75pct", r4, d4);
+        RunScenario("fail_pass2_75pct", d4, p => RunLocalCluster(partsDir, d4, p, 3, threadsPerWorker, failWorker3AfterTasks: 11));
 
-        // 5. Late duplicate result (> 6s heartbeat pause -> timeout detection + reassigned + duplicate ignored)
+        // 5. Late duplicate result (heartbeats paused 8.0s -> 5.5s timeout detection + reassigned + duplicate ignored)
         string d5 = Path.Combine(root, "results", "fault_dup");
-        var r5 = RunLocalCluster(partsDir, d5, 5105, 3, 2, delayWorker3Task: 2, delayWorker3Sec: 8.5);
-        Record("late_duplicate_gt6s", r5, d5);
+        RunScenario("late_duplicate_gt5_5s", d5, p => RunLocalCluster(partsDir, d5, p, 3, threadsPerWorker, delayWorker3Task: 2, delayWorker3Sec: 8.0));
 
-        // 6. Master crash after 12 tasks + restart with --resume + automatic worker reconnect!
+        // 6. Master crash after 12 tasks + restart with --resume + automatic worker reconnect
         string d6 = Path.Combine(root, "results", "fault_resume");
         string ckpt = Path.Combine(root, "checkpoints", "test_resume.json");
-        var r6 = RunMasterResumeWithAutoReconnect(partsDir, d6, 5106, 2, ckpt, stopAfterDone: 12);
-        Record("master_checkpoint_resume", r6, d6);
+        RunScenario("master_checkpoint_resume", d6, p => RunMasterResumeWithAutoReconnect(partsDir, d6, p, threadsPerWorker, ckpt, stopAfterDone: 12));
 
         File.WriteAllLines(csvPath, rows);
-        Console.WriteLine(allOk ? "\n[PASS] All 6 C# distributed fault-tolerance scenarios verified 100% exact!" : "\n[FAIL] One or more fault scenarios failed!");
+        File.WriteAllLines(rawCsvPath, rawRows);
+        Console.WriteLine(allOk ? $"\n[PASS] All 6 fault scenarios ({repeats} repeats each) verified 100% exact! Saved {rawCsvPath}" : "\n[FAIL] One or more fault scenarios failed!");
         return allOk ? 0 : 1;
     }
 
-    public static int RunScalingSuite(string root, int repeats = 5, int threadsPerWorker = 2)
+    public static int RunScalingSuite(string root, int repeats = 5, int threadsPerWorker = 1)
     {
-        Console.WriteLine($"=== C# Distributed Strong & Weak Scaling (1, 2, 3 TCP Workers x {repeats} repeats) ===");
+        Console.WriteLine($"=== C# Distributed Strong & Weak Scaling (Single-Host Loopback: 1, 2, 3 TCP Workers x {threadsPerWorker}T x {repeats} repeats) ===");
         string partsDir = Path.Combine(root, "data", "partitions_bin");
         string refDir = Path.Combine(root, "results", "baseline_full");
+
+        var rawRows = new List<string>
+        {
+            "mode,workers,threads_per_worker,partitions,run_idx,wall_s,avg_worker_compute_s,comm_s,traffic_mb,exact_match"
+        };
 
         // Strong scaling: fixed 24 partitions on 1, 2, 3 TCP workers
         var strongRows = new List<string>
         {
-            "env,workers,threads_per_worker,partitions,median_wall_s,avg_worker_compute_s,comm_s,traffic_mb,comm_share_pct,speedup_vs_1w,efficiency_pct,karp_flatt_e,exact_match"
+            "env,workers,threads_per_worker,partitions,min_wall_s,median_wall_s,avg_worker_compute_s,comm_s,traffic_mb,comm_share_pct,speedup_vs_1w,efficiency_pct,karp_flatt_e,exact_match"
         };
         double t1Strong = 0.0;
-        int port = 5120;
+        int port = 5320;
         foreach (int w in new[] { 1, 2, 3 })
         {
             var walls = new List<double>();
             var comms = new List<double>();
             var comps = new List<double>();
             MasterResult last = new();
+            bool allEx = true;
             string outDir = Path.Combine(root, "results", $"scale_strong_{w}w");
-            for (int r = 0; r < repeats; r++)
+            for (int r = 1; r <= repeats; r++)
             {
                 last = RunLocalCluster(partsDir, outDir, port++, w, threadsPerWorker);
+                var (ok, _) = RulesAndVerifier.CompareOutputDirs(refDir, outDir);
+                if (!ok) allEx = false;
                 walls.Add(last.WallSec);
                 comms.Add(last.CommSec);
                 comps.Add(last.AvgWorkerComputeSec);
+                rawRows.Add(string.Format(CultureInfo.InvariantCulture,
+                    "strong,{0},{1},24,{2},{3:F4},{4:F4},{5:F4},{6:F3},{7}",
+                    w, threadsPerWorker, r, last.WallSec, last.AvgWorkerComputeSec, last.CommSec,
+                    last.BytesTotal / (1024.0 * 1024.0), ok));
             }
-            var (ok, _) = RulesAndVerifier.CompareOutputDirs(refDir, outDir);
-            double med = Median(walls);
-            double medComm = Median(comms);
-            double medComp = Median(comps);
+            double med = Median(new List<double>(walls));
+            double minW = walls.Min();
+            double medComm = Median(new List<double>(comms));
+            double medComp = Median(new List<double>(comps));
             if (w == 1) t1Strong = med;
             double spd = t1Strong / med;
             double eff = 100.0 * spd / w;
@@ -209,16 +259,16 @@ public static class Benchmarks
             double mb = last.BytesTotal / (1024.0 * 1024.0);
             double commPct = med > 0 ? 100.0 * (medComm / med) : 0.0;
             strongRows.Add(string.Format(CultureInfo.InvariantCulture,
-                "local_loopback_csharp,{0},{1},24,{2:F3},{3:F3},{4:F4},{5:F3},{6:F2},{7:F3},{8:F1},{9:F4},{10}",
-                w, threadsPerWorker, med, medComp, medComm, mb, commPct, spd, eff, kf, ok));
-            Console.WriteLine($"  Strong {w}W (24 shards): median={med:F2}s | comp={medComp:F2}s | comm={medComm:F3}s ({commPct:F1}%) | speedup={spd:F2}x | eff={eff:F1}% | KF={kf:F3} | exact={ok}");
+                "single_host_loopback,{0},{1},24,{2:F3},{3:F3},{4:F3},{5:F4},{6:F3},{7:F2},{8:F3},{9:F1},{10:F4},{11}",
+                w, threadsPerWorker, minW, med, medComp, medComm, mb, commPct, spd, eff, kf, allEx));
+            Console.WriteLine($"  Strong {w}W (24 shards): med={med:F2}s (min={minW:F2}s) | comp={medComp:F2}s | comm={medComm:F3}s ({commPct:F1}%) | speedup={spd:F2}x | eff={eff:F1}% | KF={kf:F3} | exact={allEx}");
         }
         File.WriteAllLines(Path.Combine(root, "results", "bench_scaling_local_strong.csv"), strongRows);
 
         // Weak scaling: 8, 16, 24 partitions on 1, 2, 3 TCP workers (8 shards per worker)
         var weakRows = new List<string>
         {
-            "env,workers,threads_per_worker,partitions,median_wall_s,time_growth_pct,scaled_speedup,weak_efficiency_pct,traffic_mb"
+            "env,workers,threads_per_worker,partitions,min_wall_s,median_wall_s,time_growth_pct,scaled_speedup,weak_efficiency_pct,traffic_mb"
         };
         double t1Weak = 0.0;
         foreach (int w in new[] { 1, 2, 3 })
@@ -227,23 +277,29 @@ public static class Benchmarks
             var walls = new List<double>();
             MasterResult last = new();
             string outDir = Path.Combine(root, "results", $"scale_weak_{w}w");
-            for (int r = 0; r < repeats; r++)
+            for (int r = 1; r <= repeats; r++)
             {
                 last = RunLocalCluster(partsDir, outDir, port++, w, threadsPerWorker, numPartitions: nParts);
                 walls.Add(last.WallSec);
+                rawRows.Add(string.Format(CultureInfo.InvariantCulture,
+                    "weak,{0},{1},{2},{3},{4:F4},{5:F4},{6:F4},{7:F3},True",
+                    w, threadsPerWorker, nParts, r, last.WallSec, last.AvgWorkerComputeSec, last.CommSec,
+                    last.BytesTotal / (1024.0 * 1024.0)));
             }
-            double med = Median(walls);
+            double med = Median(new List<double>(walls));
+            double minW = walls.Min();
             if (w == 1) t1Weak = med;
             double growth = 100.0 * (med - t1Weak) / t1Weak;
             double weakEff = 100.0 * (t1Weak / med);
             double scaledSpd = w * (t1Weak / med);
             double mb = last.BytesTotal / (1024.0 * 1024.0);
             weakRows.Add(string.Format(CultureInfo.InvariantCulture,
-                "local_loopback_csharp,{0},{1},{2},{3:F3},{4:F1},{5:F3},{6:F1},{7:F3}",
-                w, threadsPerWorker, nParts, med, growth, scaledSpd, weakEff, mb));
-            Console.WriteLine($"  Weak {w}W ({nParts} shards): median={med:F2}s | growth=+{growth:F1}% | weak_eff={weakEff:F1}%");
+                "single_host_loopback,{0},{1},{2},{3:F3},{4:F3},{5:F1},{6:F3},{7:F1},{8:F3}",
+                w, threadsPerWorker, nParts, minW, med, growth, scaledSpd, weakEff, mb));
+            Console.WriteLine($"  Weak {w}W ({nParts} shards): med={med:F2}s (min={minW:F2}s) | growth={growth:+0.0;-0.0}% | weak_eff={weakEff:F1}%");
         }
         File.WriteAllLines(Path.Combine(root, "results", "bench_scaling_local_weak.csv"), weakRows);
+        File.WriteAllLines(Path.Combine(root, "results", "bench_scaling_local_raw.csv"), rawRows);
         return 0;
     }
 

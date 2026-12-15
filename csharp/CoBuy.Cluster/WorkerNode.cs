@@ -10,6 +10,7 @@ public sealed class WorkerNode
         string masterHost, int masterPort, string workerId, string partitionsDir,
         int threads, string schedule = "dynamic", int chunkSize = 1024,
         double demoDelaySec = 0.0, int failAfterTasks = 0,
+        bool crashMidCompute = true, double crashAtPct = 0.0,
         int delayOnTaskNum = 0, double delaySec = 0.0,
         double reconnectTimeoutSec = 60.0, bool verbose = true,
         Action? onSimulatedCrash = null)
@@ -181,9 +182,14 @@ public sealed class WorkerNode
                         int localMin = msg["local_min_count"]!.GetValue<int>();
                         int basketCap = msg["basket_cap"]?.GetValue<int>() ?? 0;
 
-                        if (failAfterTasks > 0 && tasksDone >= failAfterTasks)
+                        int effectiveFailAfter = failAfterTasks;
+                        if (effectiveFailAfter <= 0 && crashAtPct > 0.0)
+                            effectiveFailAfter = Math.Max(1, (int)Math.Round(16.0 * crashAtPct / 100.0));
+
+                        bool shouldCrashOnThisTask = effectiveFailAfter > 0 && tasksDone >= effectiveFailAfter;
+                        if (shouldCrashOnThisTask && !crashMidCompute)
                         {
-                            Log($"SIMULATED CRASH before finishing {taskId}!");
+                            Log($"SIMULATED CRASH before starting {taskId}!");
                             simulatedCrashTriggered = true;
                             onSimulatedCrash?.Invoke();
                             hbCts.Cancel();
@@ -222,6 +228,15 @@ public sealed class WorkerNode
                             var localPairs = NativeKernel.DecodeFrequentPairs(tri, localFreqIds, localMin);
                             sw.Stop();
 
+                            if (shouldCrashOnThisTask && crashMidCompute)
+                            {
+                                Log($"SIMULATED MID-COMPUTE CRASH on {taskId} (after {sw.Elapsed.TotalSeconds:F3}s compute; dropping socket without sending RESULT)!");
+                                simulatedCrashTriggered = true;
+                                onSimulatedCrash?.Invoke();
+                                hbCts.Cancel();
+                                return;
+                            }
+
                             var sendSw = Stopwatch.StartNew();
                             Protocol.SendJson(stream, new
                             {
@@ -255,6 +270,15 @@ public sealed class WorkerNode
                             // Count candidate pairs via C++ OpenMP DLL
                             var (pairCounts, _) = NativeKernel.CountCandidatesOmp(pd, candItems, candPairFlat, numCandPairs, threads);
                             sw.Stop();
+
+                            if (shouldCrashOnThisTask && crashMidCompute)
+                            {
+                                Log($"SIMULATED MID-COMPUTE CRASH on {taskId} (after {sw.Elapsed.TotalSeconds:F3}s compute; dropping socket without sending RESULT)!");
+                                simulatedCrashTriggered = true;
+                                onSimulatedCrash?.Invoke();
+                                hbCts.Cancel();
+                                return;
+                            }
 
                             var sendSw = Stopwatch.StartNew();
                             Protocol.SendJson(stream, new

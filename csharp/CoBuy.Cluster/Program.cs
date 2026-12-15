@@ -26,6 +26,7 @@ public static class Program
         int repeats = 1;
         bool repeatsExplicit = false;
         double demoDelay = 0.0;
+        double crashAtPct = 0.0;
         double reconnectTimeout = 60.0;
         bool resume = false;
         bool probeServer = false;
@@ -51,6 +52,7 @@ public static class Program
                 case "--num-partitions": numPartitions = int.Parse(args[++i]); break;
                 case "--repeats": repeats = int.Parse(args[++i]); repeatsExplicit = true; break;
                 case "--demo-delay": demoDelay = double.Parse(args[++i], CultureInfo.InvariantCulture); break;
+                case "--crash-at-pct": crashAtPct = double.Parse(args[++i], CultureInfo.InvariantCulture); break;
                 case "--reconnect-timeout": reconnectTimeout = double.Parse(args[++i], CultureInfo.InvariantCulture); break;
                 case "--resume": resume = true; break;
                 case "--server": probeServer = true; break;
@@ -86,7 +88,8 @@ public static class Program
             case "worker":
             {
                 WorkerNode.Run(masterHost, port, workerId, partitionsDir, threads,
-                    demoDelaySec: demoDelay, reconnectTimeoutSec: reconnectTimeout, verbose: true);
+                    demoDelaySec: demoDelay, crashMidCompute: true, crashAtPct: crashAtPct,
+                    reconnectTimeoutSec: reconnectTimeout, verbose: true);
                 return 0;
             }
             case "--env-check":
@@ -109,7 +112,7 @@ public static class Program
             }
             case "--test-fault":
             case "test-fault":
-                return Benchmarks.RunFaultSuite(root);
+                return Benchmarks.RunFaultSuite(root, repeatsExplicit ? repeats : 5);
             case "--bench-scaling":
             case "bench-scaling":
                 return Benchmarks.RunScalingSuite(root, repeatsExplicit ? repeats : 5, threads);
