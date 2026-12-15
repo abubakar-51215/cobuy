@@ -1,0 +1,4 @@
+env,workers,threads_per_worker,partitions,median_wall_s,time_growth_pct,scaled_speedup,weak_efficiency_pct,traffic_mb
+local_loopback_1host,1,2,8,4.274,0.0,1.0,100.0,1.23
+local_loopback_1host,2,2,16,4.958,16.0,1.724,86.2,2.527
+local_loopback_1host,3,2,24,5.254,22.9,2.44,81.3,3.836

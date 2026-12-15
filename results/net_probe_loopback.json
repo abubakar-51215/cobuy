@@ -1,0 +1,12 @@
+{
+  "label": "loopback",
+  "target_host": "127.0.0.1",
+  "pings": 200,
+  "rtt_median_ms": 0.0905,
+  "alpha_oneway_ms": 0.0453,
+  "bulk_mb": 1.0,
+  "bulk_median_s": 0.00697,
+  "bandwidth_mb_per_s": 143.46,
+  "beta_s_per_mb": 0.006971,
+  "predicted_t_comm_27mb_s": 0.1949
+}

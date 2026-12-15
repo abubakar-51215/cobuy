@@ -1,0 +1,5 @@
+mode,num_buckets,bucket_table_mb,dense_tri_mb,frequent_buckets,pairs_pruned_pct,bucket_pass_s,count_pass_s,total_s,frequent_pairs,exact_match
+without_pcy,0,0.0,39.5,0,0.0,0.0,0.309,0.309,3356,True
+pcy_200k_buckets,200000,0.76,39.5,11364,10.47,0.293,0.399,0.722,3356,True
+pcy_1000k_buckets,1000000,3.81,39.5,11364,10.47,0.322,0.389,0.727,3356,True
+pcy_2000k_buckets,2000000,7.63,39.5,10732,31.04,0.309,0.378,0.729,3356,True

@@ -1,0 +1,94 @@
+{
+  "hardware": {
+    "hostname": "Abubakar",
+    "os": "Microsoft Windows 11 Pro",
+    "machine": "AMD64",
+    "python_version": "3.14.7",
+    "cpu_model": "11th Gen Intel(R) Core(TM) i5-1145G7 @ 2.60GHz",
+    "physical_cores": 4,
+    "logical_threads": 8,
+    "ram_gb": 15.69
+  },
+  "strong": [
+    {
+      "env": "local_loopback_1host",
+      "workers": 1,
+      "threads_per_worker": 2,
+      "partitions": 24,
+      "median_wall_s": 11.547,
+      "avg_worker_compute_s": 7.455,
+      "master_comm_s": 16.0665,
+      "traffic_mb": 3.523,
+      "comm_share_pct": 139.14,
+      "speedup_vs_1w": 1.0,
+      "efficiency_pct": 100.0,
+      "karp_flatt_e": 0.0,
+      "exact_match": true
+    },
+    {
+      "env": "local_loopback_1host",
+      "workers": 2,
+      "threads_per_worker": 2,
+      "partitions": 24,
+      "median_wall_s": 5.928,
+      "avg_worker_compute_s": 2.634,
+      "master_comm_s": 9.9161,
+      "traffic_mb": 3.679,
+      "comm_share_pct": 167.28,
+      "speedup_vs_1w": 1.948,
+      "efficiency_pct": 97.4,
+      "karp_flatt_e": 0.0268,
+      "exact_match": true
+    },
+    {
+      "env": "local_loopback_1host",
+      "workers": 3,
+      "threads_per_worker": 2,
+      "partitions": 24,
+      "median_wall_s": 5.196,
+      "avg_worker_compute_s": 2.0,
+      "master_comm_s": 12.999,
+      "traffic_mb": 3.836,
+      "comm_share_pct": 250.16,
+      "speedup_vs_1w": 2.222,
+      "efficiency_pct": 74.1,
+      "karp_flatt_e": 0.175,
+      "exact_match": true
+    }
+  ],
+  "weak": [
+    {
+      "env": "local_loopback_1host",
+      "workers": 1,
+      "threads_per_worker": 2,
+      "partitions": 8,
+      "median_wall_s": 4.274,
+      "time_growth_pct": 0.0,
+      "scaled_speedup": 1.0,
+      "weak_efficiency_pct": 100.0,
+      "traffic_mb": 1.23
+    },
+    {
+      "env": "local_loopback_1host",
+      "workers": 2,
+      "threads_per_worker": 2,
+      "partitions": 16,
+      "median_wall_s": 4.958,
+      "time_growth_pct": 16.0,
+      "scaled_speedup": 1.724,
+      "weak_efficiency_pct": 86.2,
+      "traffic_mb": 2.527
+    },
+    {
+      "env": "local_loopback_1host",
+      "workers": 3,
+      "threads_per_worker": 2,
+      "partitions": 24,
+      "median_wall_s": 5.254,
+      "time_growth_pct": 22.9,
+      "scaled_speedup": 2.44,
+      "weak_efficiency_pct": 81.3,
+      "traffic_mb": 3.836
+    }
+  ]
+}

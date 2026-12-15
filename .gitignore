@@ -1,11 +1,20 @@
 # Data and large generated artifacts
 data/
+submissions/
 *.csv
 !results/*.csv
-!results/**/*.csv
+!results/baseline_full/*.csv
 *.npz
 *.tmp
 *.bin
+
+# Transient cluster run directories (kept locally; summary CSVs are tracked)
+results/fault_*/
+results/scale_*/
+results/demo_*/
+results/gui_*/
+results/threaded_full/*.csv
+results/distributed_full/
 
 # Compiled binaries and caches
 __pycache__/

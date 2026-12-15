@@ -6,112 +6,88 @@
 
 ---
 
-## 1. Problem Statement
+## 1. Overview
 
-CoBuy mines all frequent single products, frequent product pairs (`k = 2`), and association rules (`A -> B` with support, confidence, and lift) from the **REES46 eCommerce Behavior Dataset (`2019-Oct.csv`, 42,448,764 events, 5.28 GB)**.
+CoBuy mines exact frequent single items, frequent product pairs (`k = 2`), and association rules (`A -> B` with support, confidence, and lift) from the **REES46 eCommerce Behavior Dataset (`2019-Oct.csv`, 42,448,764 events, 5.28 GB)**.
 
-Processing tens of millions of sparse, heavily skewed shopping sessions on a single thread is slow, and any crash loses all progress. CoBuy solves this across three layers:
-
-1. **Shared-Memory Parallelism (Intra-Node):** A native C++ OpenMP kernel compiled to a shared library (`.dll` / `.so`) and called from Python via `ctypes`. Eliminates Python GIL contention and supports genuine `static`, `dynamic`, and `guided` OpenMP scheduling.
-2. **Distributed Execution (Inter-Node):** A custom Python TCP master-worker cluster (port 5000, length-prefixed JSON messages) running the exact two-pass **SON** algorithm over **24 deterministic partitions** with dynamic pull scheduling (largest partitions first).
-3. **Fault Tolerance:** Worker heartbeats (every 2 s, 6 s timeout), automatic reassignment of running tasks from crashed workers, idempotent first-result-wins aggregation, and master checkpointing with `--resume`.
+- **Shared-Memory Parallelism:** Native C++17 OpenMP kernel (`src/kernel/count_pairs.cpp`) compiled into a shared library (`count_pairs.dll` / `libcount_pairs.so`) and invoked via Python `ctypes` with genuine `static`, `dynamic`, and `guided` scheduling, per-thread private triangular tables + parallel reduction, and `alignas(64)` false-sharing elimination.
+- **Distributed Two-Pass SON:** Custom Python TCP Master-Worker (`src/cluster/`, port 5000, length-prefixed JSON) over **24 deterministic partitions** (`blake2b` 64-bit session hash `mod 24`) with dynamic largest-partition-first scheduling.
+- **Fault Tolerance:** Background worker heartbeats (every 2 s, 6 s timeout), automatic task reassignment on crash-stop failure, first-result-wins duplicate suppression, and atomic Master checkpointing with `--resume`.
+- **Complexity Extensions & Live GUI:** PCY Pass-1 hash-bucket filter, category-level market basket rules (`category_code`), basket-size cap skew analysis, and a Tkinter Live Cluster Control Center & Rules Explorer (`src/gui/app.py`).
 
 ---
 
-## 2. Team & Three-Laptop Commodity Cluster
+## 2. Team & Three-Laptop Commodity Cluster (14 Physical Cores Total)
 
-All three members contribute code from their own Git accounts and run benchmarks on their own laptops. Because the three laptops have different CPU speeds and core counts (14 physical cores / 28 logical threads total), dynamic task pulling naturally balances work across the heterogeneous cluster.
-
-| Node Role | Member | Roll No. | Hardware Specs | Primary Module Ownership |
+| Node Role | Member | Roll No. | Hardware Specs | Owned Modules |
 | :--- | :--- | :--- | :--- | :--- |
-| **Master + Worker** | Abubakar | 233534 | Intel Core i5-1145G7 (4C / 8T), 16 GB RAM, Windows 11 Pro, MinGW-w64 `g++ 16.2.0` | C++ OpenMP kernel, scheduling, race & false-sharing analysis, thread benchmarks |
-| **Worker** | Muhammad Ahmad Ijaz | 233566 | MECHREVO — AMD Ryzen 5 7430U (6C / 12T), 16 GB RAM, 256 GB SSD, Windows 11 (64-bit) | Data preprocessing, sequential baseline, correctness tests, scaling evaluation |
-| **Worker** | Muhammad Umer | 233538 | Dell Latitude 7400 — Intel Core i7 8th Gen (4C / 8T), 16 GB RAM, 512 GB SSD, Windows 11 Pro | TCP master-worker protocol, heartbeats, task reassignment, checkpointing, failure demo |
+| **Master + Worker** | Abubakar | 233534 | Intel Core i5-1145G7 (4C / 8T), 16 GB RAM, Windows 11 Pro, MinGW-w64 `g++ 16.2.0` | `src/kernel/`, `bench/run_sched.py`, `run_race_and_false_sharing.py`, `run_threads.py`, `src/gui/` |
+| **Worker 2** | Muhammad Ahmad Ijaz | 233566 | MECHREVO AMD Ryzen 5 7430U (6C / 12T), 16 GB RAM, 256 GB SSD, Windows 11 (64-bit) | `src/preprocess/`, `src/common/`, `src/baseline/`, `tests/test_tiny.py`, `test_equal.py`, `bench/run_scaling.py`, `run_extensions.py` |
+| **Worker 3** | Muhammad Umer | 233538 | Dell Latitude 7400 Intel Core i7 8th Gen (4C / 8T), 16 GB RAM, 512 GB SSD, Windows 11 Pro | `src/common/protocol.py`, `src/cluster/`, `tests/test_fault.py`, `demo_failure.py`, `bench/net_probe.py`, `docs/NETWORK_SETUP.md` |
 
 ---
 
-## 3. Repository Structure
+## 3. Complete Reproducible Commands
 
-```text
-cobuy/
-├── README.md                 Setup, run commands, and architecture guide
-├── CHANGELOG_DESIGN.md       Recorded design updates and complexity extensions
-├── requirements.txt          Pinned Python dependencies
-├── config.py                 Shared paths, thresholds, ports, and timeouts
-├── data/                     (git-ignored) raw CSV and 24 binary partition files
-├── src/
-│   ├── common/               env_check.py, io.py, basket.py, metrics.py, protocol.py
-│   ├── preprocess/           make_partitions.py (streaming CSV -> 24 .npz partitions)
-│   ├── baseline/             sequential.py (single-threaded reference baseline)
-│   ├── kernel/               count_pairs.cpp, build.bat, build.sh, wrapper.py (OpenMP)
-│   └── cluster/              master.py, worker.py, tasks.py, checkpoint.py (TCP SON)
-├── tests/                    test_tiny.py, test_equal.py, test_fault.py
-├── bench/                    run_threads.py, run_sched.py, run_scaling.py, run_fault.py
-├── results/                  Raw CSV timing logs, environment snapshots, comparison logs
-└── docs/                     VIVA.md, report sources, figures
-```
-
----
-
-## 4. Dataset Facts (Measured on Full `2019-Oct.csv`)
-
-- **Source:** [REES46 eCommerce behavior data from multi category store (Kaggle)](https://www.kaggle.com/datasets/mkechinov/ecommerce-behavior-data-from-multi-category-store)
-- **File:** `2019-Oct.csv` — **42,448,764 rows**, **5.279 GB** (`view`: 40,779,399 | `cart`: 926,516 | `purchase`: 742,849)
-- **Baskets (`view`):** **9,242,653** sessions (`4,618,984` or **49.97%** contain $\ge 2$ items)
-- **Sparsity & Skew:** **166,794** unique products ($\binom{166,794}{2} \approx 13.91\text{ billion}$ unpruned pairs); basket size mean **3.01**, median **1**, p90 **7**, p99 **20**, **max 868** (376,278 pair updates in a single basket); **108,229,135** total raw pair checks
-- **Binary Partitions:** 24 deterministic `.npz` files (`blake2b` 64-bit session hash `mod 24`) totaling **176.5 MB** (30x smaller than CSV), plus `product_categories.json` (126 categories across 73,150 products)
-
----
-
-## 5. Setup & Reproducible Commands
-
-### Step 1: Clone and install Python dependencies (all 3 laptops)
+### Setup (All 3 Laptops)
 ```bash
 git clone https://github.com/abubakar-51215/cobuy.git
 cd cobuy
 pip install -r requirements.txt
-```
-
-### Step 2: Detect local hardware & compiler (all 3 laptops)
-```bash
 python -m src.common.env_check
 ```
-This saves a hardware snapshot to `results/env_<Hostname>.json`.
+Build the native C++ OpenMP library:
+- Windows: `src\kernel\build.bat`
+- Linux: `bash src/kernel/build.sh`
 
-### Step 3: Build binary partitions once (Master laptop, then copy `data/partitions/` to Workers)
+### Phase 2 — Preprocessing, Baseline, Shared-Memory & Benchmarks
 ```bash
+# 1. One-time CSV -> 24 binary partitions (Master laptop; copy data/partitions/ to workers)
 python -m src.preprocess.make_partitions --csv "path/to/2019-Oct.csv"
-```
-Copies of `data/partitions/` (~179 MB total) are placed locally on all three laptops so raw event data never travels over Wi-Fi during timed runs.
 
-### Step 4: Run correctness unit test & sequential baseline (Phase 2B)
-```bash
+# 2. Paper-verified 10-basket test & full 9.24M-basket sequential baseline
 python -m tests.test_tiny
 python -m src.baseline.sequential --support 0.0001 --out results/baseline_full --profile
-```
 
-### Step 5: Build & verify C++ OpenMP shared-memory kernel (Phase 2C)
-Windows:
-```bat
-src\kernel\build.bat
-```
-Linux:
-```bash
-bash src/kernel/build.sh
-```
-Run threaded kernel and verify exact match against the sequential baseline:
-```bash
-python -m src.kernel.wrapper --threads 8 --schedule guided --out results/threaded_full
+# 3. OpenMP threaded run & exactness check (plus 20-run race stress test)
+python -m src.kernel.wrapper --threads 8 --schedule dynamic --chunk-size 1024 --out results/threaded_full
 python -m tests.test_equal --ref results/baseline_full --cand results/threaded_full
+python -m tests.test_equal --ref results/baseline_full --cand results/threaded_full --repeat-races 20 --threads 8
+
+# 4. Scheduling comparison, race & false-sharing demos, and 5-run thread scaling + figures
+python -m bench.run_sched --threads 8 --repeats 5
+python -m bench.run_race_and_false_sharing --repeats 5
+python -m bench.run_threads --repeats 5 --schedule dynamic --chunk-size 1024
 ```
 
-*(Commands for scheduling/race/false-sharing benchmarks, distributed cluster, failure demo, and GUI are added as each phase completes.)*
+### Phase 3 — Distributed SON, Fault Tolerance, Extensions & Live GUI
+```bash
+# 5. End-to-end 5-scenario distributed SON & fault-tolerance suite
+python -m tests.test_fault
+
+# 6. One-command live worker-kill failure demo
+python demo_failure.py
+
+# 7. Network latency/bandwidth probe, local scaling, complexity extensions & Part 3 figures
+python -m bench.net_probe --self-test
+python -m bench.run_scaling --local-cluster --repeats 3 --threads-per-worker 2
+python -m bench.run_extensions
+python -m bench.make_part3_figures
+
+# 8. Launch Live Cluster Control Center & Market Basket Rules Explorer GUI
+python -m src.gui.app
+```
+
+For connecting all three physical laptops over a Windows 11 Mobile Hotspot / Wi-Fi router, follow **[docs/NETWORK_SETUP.md](docs/NETWORK_SETUP.md)**.  
+For the 5-to-7 minute presentation runbook and 45 individual viva Q&As, see **[docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md)** and **[docs/VIVA.md](docs/VIVA.md)**.
 
 ---
 
-## 6. Fair Timing & Verification Policy
+## 4. Key Verified Measurements (Full 42,448,764-Row Dataset)
 
-- One-time CSV preprocessing is timed and reported separately (`results/preprocessing_stats.csv`).
-- The sequential baseline (`T1`), multi-threaded OpenMP runs, and distributed 3-laptop runs all read the **exact same 24 binary partition files**.
-- Every benchmark repeats at least **5 times** and reports the **median**.
-- Parallel and distributed outputs must match the sequential baseline with **100% identical integer counts** and confidence/lift within `1e-12`.
+- **Apriori Pruning:** `13,910,035,821` unpruned pairs $\rightarrow$ `10,353,525` (**99.9256%** eliminated; `4,551` frequent items, `3,356` pairs, `6,712` rules).
+- **OpenMP Kernel Scaling (i5-1145G7, 4C/8T):** `6.301 s` (1T) $\rightarrow$ `1.648 s` (4T, `3.82x`) $\rightarrow$ `1.111 s` (8T, `5.67x`); `20/20` runs byte-for-byte identical.
+- **Scheduling under Clustered Skew:** `static` = `0.838 s` (`6.52x` imbalance) vs. `dynamic(1024)` = `0.323 s` (`1.095x` imbalance, **2.59x faster**).
+- **Race Condition vs. False Sharing:** Shared-table race lost `5,502–6,659` updates/run $\rightarrow$ `0` with private tables; `alignas(64)` false-sharing fix delivered **2.16x** speedup (`80 ms -> 37 ms`) with identical counts.
+- **Fault Tolerance & Traffic:** Total cluster traffic = **3.84 MB**; all 5 scenarios (Pass-1 crash, Pass-2 crash, >6s late duplicate, Master `--resume`) achieved **100% exact match (`max float diff = 0.00e+00`)**.
+- **Complexity Extensions:** PCY 2M buckets pruned **31.04%** of pair updates (exact); category analysis found **54** readable rules (`apparel.shoes.keds -> apparel.shoes`, lift **11.90**); `cap=50` gave `99.37%` recall (`11.6%` faster).
