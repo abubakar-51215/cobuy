@@ -1,11 +1,6 @@
-mode,threads,run,time_s,exact_total_updates,measured_total_updates,lost_updates,corrupted_pair_entries,max_abs_error,exact_frequent_pairs,measured_frequent_pairs,missing_frequent_pairs
-racy_shared_table,8,1,1.113,36413234,36406575,6659,2271,337,3356,3355,1
-racy_shared_table,8,2,1.121,36413234,36406761,6473,2382,309,3356,3355,1
-racy_shared_table,8,3,1.391,36413234,36407732,5502,2019,287,3356,3354,2
-racy_shared_table,8,4,1.242,36413234,36407127,6107,2120,330,3356,3355,1
-racy_shared_table,8,5,1.124,36413234,36407006,6228,2229,316,3356,3356,0
-fixed_private_tables,8,1,1.156,36413234,36413234,0,0,0,3356,3356,0
-fixed_private_tables,8,2,1.026,36413234,36413234,0,0,0,3356,3356,0
-fixed_private_tables,8,3,1.122,36413234,36413234,0,0,0,3356,3356,0
-fixed_private_tables,8,4,1.092,36413234,36413234,0,0,0,3356,3356,0
-fixed_private_tables,8,5,1.087,36413234,36413234,0,0,0,3356,3356,0
+run,exact_total_updates,racy_total_updates,lost_updates,mismatched_cells,safe_lost_updates
+1,6051468,6050512,956,538,0
+2,6051468,6050612,856,480,0
+3,6051468,6050550,918,517,0
+4,6051468,6050572,896,522,0
+5,6051468,6050665,803,497,0

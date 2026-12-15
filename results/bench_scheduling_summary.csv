@@ -1,9 +1,9 @@
 workload,strategy,threads,median_compute_s,median_reduce_s,median_total_s,imbalance_max_over_avg,min_thread_pairs,max_thread_pairs
-hash_partitioned,static,8,0.287,0.023,0.31,1.011,4492425,4599864
-hash_partitioned,dynamic(64),8,0.302,0.026,0.325,1.137,3999878,5175536
-hash_partitioned,dynamic(1024),8,0.289,0.025,0.315,1.073,4113060,4885477
-hash_partitioned,guided(64),8,0.317,0.024,0.34,1.176,3740834,5354694
-skewed_clustered,static,8,0.812,0.024,0.838,6.522,0,29684506
-skewed_clustered,dynamic(64),8,0.32,0.023,0.345,1.051,4220657,4785780
-skewed_clustered,dynamic(1024),8,0.3,0.023,0.323,1.095,4162437,4982322
-skewed_clustered,guided(64),8,0.368,0.023,0.39,1.19,3934243,5417316
+hash_partitioned,static,8,0.0690,0.0264,0.0955,1.022,740385,772746
+hash_partitioned,dynamic(64),8,0.0525,0.0277,0.0802,1.100,626663,831715
+hash_partitioned,dynamic(1024),8,0.0693,0.0270,0.0953,1.372,667164,1037931
+hash_partitioned,guided(64),8,0.0795,0.0270,0.1077,1.102,656686,833446
+clustered_skew,static,8,0.1944,0.0274,0.2218,6.515,0,4928418
+clustered_skew,dynamic(64),8,0.0746,0.0268,0.1014,1.162,666491,879296
+clustered_skew,dynamic(1024),8,0.0670,0.0274,0.0942,1.149,636044,869269
+clustered_skew,guided(64),8,0.2022,0.0268,0.2279,6.515,0,4928418

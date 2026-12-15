@@ -1,0 +1,126 @@
+using System.Runtime.InteropServices;
+
+namespace CoBuy.Common;
+
+// P/Invoke bridge from C# (.NET 10) to our compiled C++17 OpenMP kernel (cpp/bin/count_pairs.dll)
+public static class NativeKernel
+{
+    private static bool _resolverSet;
+    private static readonly object _initLock = new();
+
+    public static void EnsureInitialized()
+    {
+        if (_resolverSet) return;
+        lock (_initLock)
+        {
+            if (_resolverSet) return;
+            string root = PartitionReader.FindProjectRoot();
+            string binDir = Path.Combine(root, "cpp", "bin");
+            if (OperatingSystem.IsWindows())
+            {
+                // Add cpp/bin to DLL search path so libgomp-1.dll & libstdc++-6.dll resolve cleanly
+                string curPath = Environment.GetEnvironmentVariable("PATH") ?? "";
+                if (!curPath.Contains(binDir, StringComparison.OrdinalIgnoreCase))
+                    Environment.SetEnvironmentVariable("PATH", binDir + ";" + curPath);
+            }
+
+            NativeLibrary.SetDllImportResolver(typeof(NativeKernel).Assembly, (name, asm, path) =>
+            {
+                if (name == "count_pairs")
+                {
+                    string fname = OperatingSystem.IsWindows() ? "count_pairs.dll" : "libcount_pairs.so";
+                    string candidate = Path.Combine(binDir, fname);
+                    if (File.Exists(candidate))
+                        return NativeLibrary.Load(candidate);
+                }
+                return IntPtr.Zero;
+            });
+            _resolverSet = true;
+        }
+    }
+
+    [DllImport("count_pairs", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int count_pairs_omp(
+        int[] items,
+        long[] offsets,
+        long numBaskets,
+        int[] freqIds,
+        int m,
+        int numThreads,
+        int scheduleType,
+        int chunkSize,
+        int[] outTri,
+        long[] outThreadWork,
+        out double outComputeSec,
+        out double outReduceSec
+    );
+
+    [DllImport("count_pairs", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int count_candidates_omp(
+        int[] items,
+        long[] offsets,
+        long numBaskets,
+        int[] candItems,
+        int mCand,
+        int[] candPairFlat,
+        int numCandPairs,
+        int numThreads,
+        int[] outCounts,
+        out double outComputeSec
+    );
+
+    public static (int[] Tri, long[] ThreadWork, double ComputeSec, double ReduceSec) CountPairsOmp(
+        PartitionData data, int[] freqIds, int numThreads, string schedule = "dynamic", int chunkSize = 1024)
+    {
+        EnsureInitialized();
+        int m = freqIds.Length;
+        if (m < 2 || data.NumBaskets == 0)
+            return (Array.Empty<int>(), new long[Math.Max(1, numThreads)], 0.0, 0.0);
+
+        long triSize = (long)m * (m - 1) / 2;
+        var outTri = new int[triSize];
+        var work = new long[Math.Max(1, numThreads)];
+        int schedCode = schedule.ToLowerInvariant() switch { "static" => 0, "dynamic" => 1, _ => 2 };
+
+        count_pairs_omp(
+            data.Items, data.Offsets, data.NumBaskets,
+            freqIds, m, numThreads, schedCode, chunkSize,
+            outTri, work, out double compSec, out double redSec
+        );
+        return (outTri, work, compSec, redSec);
+    }
+
+    public static (int[] Counts, double ComputeSec) CountCandidatesOmp(
+        PartitionData data, int[] candItems, int[] candPairFlat, int numCandPairs, int numThreads)
+    {
+        EnsureInitialized();
+        if (numCandPairs == 0 || candItems.Length < 2 || data.NumBaskets == 0)
+            return (Array.Empty<int>(), 0.0);
+
+        var outCounts = new int[numCandPairs];
+        count_candidates_omp(
+            data.Items, data.Offsets, data.NumBaskets,
+            candItems, candItems.Length,
+            candPairFlat, numCandPairs,
+            numThreads, outCounts, out double compSec
+        );
+        return (outCounts, compSec);
+    }
+
+    public static List<(int A, int B, int Count)> DecodeFrequentPairs(int[] tri, int[] freqIds, int minCount)
+    {
+        int m = freqIds.Length;
+        var result = new List<(int, int, int)>();
+        for (int i = 0; i < m - 1; i++)
+        {
+            long baseOff = (long)i * (2L * m - i - 1) / 2 - (i + 1);
+            for (int j = i + 1; j < m; j++)
+            {
+                int c = tri[baseOff + j];
+                if (c >= minCount)
+                    result.Add((freqIds[i], freqIds[j], c));
+            }
+        }
+        return result;
+    }
+}

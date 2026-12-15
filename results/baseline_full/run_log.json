@@ -1,37 +1,20 @@
 {
-  "mode": "sequential_python",
-  "partitions_used": 24,
-  "basket_cap": 0,
+  "engine": "cpp17_sequential",
+  "num_partitions": 24,
   "total_baskets": 9242653,
-  "support_ratio": 0.0001,
+  "total_items": 27783702,
   "min_support_count": 925,
   "unique_products": 166794,
-  "frequent_items_count": 4551,
-  "frequent_pairs_count": 3356,
+  "frequent_items": 4551,
+  "frequent_pairs": 3356,
   "rules_count": 6712,
   "pair_checks": 36413234,
-  "pruning": {
-    "unpruned_pair_space": 13910035821,
-    "pruned_pair_space": 10353525,
-    "pair_space_reduction_pct": 99.9256
-  },
-  "timings_sec": {
-    "load_partitions": 1.0899,
-    "count_singles": 1.7141,
-    "count_pairs": 72.8964,
-    "make_rules": 0.0304,
-    "write_output": 0.1169,
-    "total": 75.9015
-  },
-  "serial_fraction_measured": 0.001941,
-  "hardware": {
-    "hostname": "Abubakar",
-    "os": "Microsoft Windows 11 Pro",
-    "machine": "AMD64",
-    "python_version": "3.14.7",
-    "cpu_model": "11th Gen Intel(R) Core(TM) i5-1145G7 @ 2.60GHz",
-    "physical_cores": 4,
-    "logical_threads": 8,
-    "ram_gb": 15.69
-  }
+  "pruning_pct": 99.9256,
+  "load_s": 0.0962,
+  "singles_s": 0.7387,
+  "pairs_s": 1.4377,
+  "rules_s": 0.0005,
+  "write_s": 0.0202,
+  "total_s": 2.2933,
+  "thread_work": [36413234]
 }

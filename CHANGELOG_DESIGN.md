@@ -1,27 +1,28 @@
-# Design Changelog (CoBuy — CS-426 PDC)
+# CoBuy — Design Change Log (`CHANGELOG_DESIGN.md`)
 
-Every deviation or extension from the submitted Part 1 Design Report is recorded here with its reason and experimental evidence.
+Per CS-426 CCP General Rules, all deviations from the submitted Part 1 Design Report are documented below with technical justification and experimental evidence.
 
 ---
 
-## Entry 1 — Cluster Node Role Assignment & Confirmed Heterogeneous Hardware (15 December 2026)
-- **Part 1 Design:** Laptop A (Master + Worker) was assigned to Muhammad Ahmad Ijaz; Laptop B (Worker) to Abubakar; Laptop C (Worker) to Muhammad Umer, assuming 4 physical cores per laptop (12 total cores).
-- **Updated Assignment & Hardware:**
-  - **Master + Worker:** Abubakar (233534) — Intel Core i5-1145G7 (**4 physical cores / 8 threads**), 16 GB RAM, Windows 11 Pro.
-  - **Worker 2:** Muhammad Ahmad Ijaz (233566) — MECHREVO AMD Ryzen 5 7430U (**6 physical cores / 12 threads**), 16 GB RAM, 256 GB SSD, Windows 11 (64-bit).
-  - **Worker 3:** Muhammad Umer (233538) — Dell Latitude 7400 Intel Core i7 8th Gen (**4 physical cores / 8 threads**), 16 GB RAM, 512 GB SSD, Windows 11 Pro.
-  - **Total Cluster Cores:** 4 + 6 + 4 = **14 physical cores (28 logical threads)**.
-- **Reason:** The 5.28 GB raw dataset (`2019-Oct.csv`), MinGW-w64 `g++ 16.2.0` OpenMP toolchain, and primary build environment are hosted on Abubakar's laptop. Because the cluster is heterogeneous (6-core Ryzen + two 4-core Intel laptops), per-laptop timings differ naturally, which directly exercises our dynamic 24-partition pull queue (largest partitions first).
-- **Impact on Architecture:** None. The three-laptop Master + Worker architecture (1 Master+Worker + 2 Workers over TCP port 5000) is unchanged.
+## Change 1: Basket Event Selection (`cart + purchase` -> `view`)
+- **Part 1 Rule:** Use `cart + purchase` events by default; if fewer than 20% of baskets have $\ge 2$ products, switch to `view`.
+- **Evidence:** Profiling `2019-Oct.csv` showed `cart + purchase` had only **8.3%** multi-item baskets (`0` frequent pairs at `s = 0.01%`), whereas `view` events yielded **49.97%** multi-item baskets across **9,242,653** baskets (**108.23M** raw pair operations, **4,551** frequent items, **3,356** frequent pairs, **6,712** rules).
+- **Impact:** Applied identically to preprocessing, sequential baseline, OpenMP engine, and distributed SON cluster.
 
-## Entry 2 — Deterministic 64-bit Session Hashing for Partitions (15 December 2026)
-- **Part 1 Design:** Specified `partition = hash(user_session) mod 24`.
-- **Implementation Refinement:** Uses `blake2b(user_session, digest_size=8)` interpreted as an unsigned 64-bit integer modulo 24 instead of Python's built-in `hash()`.
-- **Reason:** Python randomises `hash()` per process (`PYTHONHASHSEED`), which would produce different partition files across laptops or runs. A deterministic 64-bit hash guarantees identical partitions and reproducible results across Windows and Linux.
+## Change 2: Full Shift from Python Host Layer to Pure C++17 + C# (.NET 10)
+- **Part 1 Plan:** Use Python 3.11 + NumPy + pandas for preprocessing, sequential baseline, and TCP sockets, with a C++ OpenMP DLL called via `ctypes`.
+- **Reason for Change:** All three team members studied **C++** and **C#** in CS-426 Parallel and Distributed Computing (not Python). Implementing the entire system in **C++17 + OpenMP** and **C# .NET 10** ensures every student can defend every line of code during the individual viva and eliminates Python interpreter and GIL overhead.
+- **Technical Architecture:**
+  - **C++17 + OpenMP (`cpp/`):** Streaming 9-column preprocessor (`preprocess.cpp` -> 24 binary `.bin` shards using deterministic 64-bit FNV-1a session hashing `mod 24`), exact single-threaded baseline (`sequential.cpp`), native OpenMP shared library (`count_pairs.dll`), and single-node OpenMP benchmark/test runner (`openmp_runner.cpp`).
+  - **C# .NET 10 (`csharp/`):** Distributed two-pass SON Master & Worker over `System.Net.Sockets` TCP (`CoBuy.Cluster`), calling `count_pairs.dll` via `[DllImport]` P/Invoke (`CoBuy.Common`), plus a clean 6-page ASP.NET Core Web Dashboard (`CoBuy.Web`).
+- **Evidence:**
+  - Preprocessing 5.28 GB (`42,448,764` rows) accelerated from `588.45 s` (Python) to **`127.91 s` (C++17 — 4.6x faster)** while producing the exact same `9,242,653` baskets, `4,551` frequent items, `3,356` pairs, and `6,712` rules.
+  - Sequential baseline accelerated from `75.90 s` (Python) to **`2.29 s` (C++17 — 33x faster)**, making single-node scaling comparisons between `1T` and `8T` C++ completely free of language-gap artifacts.
+  - Distributed 3-worker TCP SON accelerated from `7.68 s` (Python) to **`3.84 s` (C# .NET + C++ OpenMP DLL — 2.0x faster)** with `0.00` verification diff.
 
-## Entry 3 — Complexity Extensions Planned for Evaluation (15 December 2026)
-Based on instructor feedback to maintain high algorithmic and systems complexity on sparse, skewed retail data, the following measurable extensions are integrated alongside the exact Part 1 baseline:
-1. **Apriori Pruning Metrics:** Explicitly measure and report how many candidate pairs are eliminated by single-item frequency pruning (`C(U, 2)` vs `C(m, 2)`).
-2. **Basket-Size Skew & Optional Cap Analysis:** Measure full basket-size distribution (mean, median, p90, p99, max) and evaluate the runtime/accuracy trade-off of an optional basket-size cap (always applied identically to sequential and parallel runs when enabled).
-3. **PCY Hash-Bucket Filter (Pass 1):** Implement and benchmark Pass 1 with and without a PCY hash-bucket bitmap to measure memory and runtime impact.
-4. **Category-Level Market Basket Rules:** Extract `product_id -> category_code` mapping during preprocessing so rules can also be mined at the product-category level (e.g., `electronics.smartphone -> electronics.audio.headphone`).
+## Change 3: Cluster Master Role Assignment
+- **Part 1 Plan:** Laptop A (Ahmad) as Master + Worker, Laptop B (Abubakar) as Worker.
+- **Reason for Change:** Abubakar's laptop (`233534`, Intel Core i5-1145G7, 4C/8T, 16 GB RAM, Windows 11 Pro) hosts the 5.28 GB dataset, MinGW-w64 `g++ 16.2.0`, and `.NET SDK`, and serves as the Windows 11 Mobile Hotspot AP during demos. Assigning Abubakar as Master + Worker 1, Ahmad (`233566`, Ryzen 5 7430U, 6C/12T) as Worker 2, and Umer (`233538`, Intel i7 8th Gen, 4C/8T) as Worker 3 keeps total cluster compute at **14 physical cores** while simplifying live hotspot orchestration.
+
+## Change 4: Complexity Extensions Added (Instructor Feedback)
+- Added **PCY Pass-1 hash-bucket filtering** (`2,000,000` buckets in `count_pairs.cpp`, pruning `31%` of pair updates with `100%` exact match), **Category-level association rules** (`54` cross-category rules across `126` categories), and **Basket-size cap skew analysis** (`cap=50` vs `cap=20` recall/speed trade-off).

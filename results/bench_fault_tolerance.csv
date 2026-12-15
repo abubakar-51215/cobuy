@@ -1,6 +1,6 @@
 scenario,wall_s,overhead_vs_healthy_pct,failures_detected,detection_time_s,duplicates_ignored,resumed_done_tasks,traffic_mb,comm_share_pct,exact_match
-healthy_3workers,7.679,0.0,0,0.0,0,0,3.836,233.27,True
-fail_pass1,7.82,1.84,1,0.001,0,0,3.68,175.23,True
-fail_pass2,7.652,-0.35,1,0.001,0,0,3.836,192.16,True
-late_duplicate,14.665,90.98,1,6.124,1,0,3.945,342.14,True
-master_checkpoint_resume,11.859,54.44,0,0.0,0,12,2.609,219.75,True
+healthy_3workers,5.681,0.0,0,0.000,0,0,3.829,270.96,True
+fail_pass1_25pct,6.570,15.6,1,1.609,0,0,3.674,262.83,True
+fail_pass2_75pct,7.969,40.3,1,7.201,0,0,3.829,269.41,True
+late_duplicate_gt6s,9.397,65.4,1,6.582,1,0,3.936,430.86,True
+master_checkpoint_resume,5.564,-2.1,0,0.000,0,14,3.830,244.68,True

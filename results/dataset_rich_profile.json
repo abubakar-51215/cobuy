@@ -4,1096 +4,161 @@
   "total_rows": 42448764,
   "date_min": "2019-10-01",
   "date_max": "2019-10-31",
-  "profile_time_s": 223.13,
-  "unique_counts": {
-    "products": 166794,
-    "category_ids": 624,
-    "category_codes": 126,
-    "brands": 3444,
-    "users": 3022290,
-    "sessions": 9242653
-  },
+  "profile_time_s": 127.91,
+  "unique_counts": {"products": 166794, "category_ids": 624, "category_codes": 126, "brands": 3445, "users": 3022290, "sessions": 9242653},
   "event_funnel": {
-    "view": {
-      "count": 40779399,
-      "value_usd": 11784624224.78
-    },
-    "cart": {
-      "count": 926516,
-      "value_usd": 309298828.98
-    },
-    "purchase": {
-      "count": 742849,
-      "value_usd": 229957502.27
-    }
+    "view": {"count": 40779399, "value_usd": 11784624224.74},
+    "cart": {"count": 926516, "value_usd": 309298828.98},
+    "purchase": {"count": 742849, "value_usd": 229957502.27}
   },
   "price_stats": {
-    "min": 0.77,
-    "avg": 290.79,
-    "max": 2574.07,
-    "total_purchase_revenue": 229957502.27,
-    "buckets": {
-      "$0": 68673,
-      "$0.01 - $50": 7905773,
-      "$50 - $150": 11914083,
-      "$150 - $500": 15524558,
-      "$500 - $1,000": 4587895,
-      "$1,000+": 2447782
-    }
+    "min": 0.77, "avg": 290.79, "max": 2574.07, "total_purchase_revenue": 229957502.27,
+    "buckets": {"$0": 68673, "$0.01 - $50": 7905773, "$50 - $150": 11914083, "$150 - $500": 15524558, "$500 - $1,000": 4587895, "$1,000+": 2447782}
   },
   "columns": [
-    {
-      "column": "event_time",
-      "dtype": "UTC Timestamp",
-      "non_null": 42448764,
-      "pct_present": 100.0,
-      "role": "Temporal Traffic & Peak-Hour Analysis",
-      "how_used": "Spans 2019-10-01 to 2019-10-31; powers daily 31-day sales trends and 24-hour shopping peak profiling."
-    },
-    {
-      "column": "event_type",
-      "dtype": "Categorical (3 values)",
-      "non_null": 42448764,
-      "pct_present": 100.0,
-      "role": "Conversion Funnel & Basket Filter",
-      "how_used": "Tracks 40,779,399 views, 926,516 carts, and 742,849 purchases; selects high-density view baskets per Part 1 rule."
-    },
-    {
-      "column": "product_id",
-      "dtype": "int64",
-      "non_null": 42448764,
-      "pct_present": 100.0,
-      "role": "Core Apriori / SON Mining Key",
-      "how_used": "166,794 distinct products packed into int32 binary arrays; Apriori prunes 99.93% of pairs to mine 4,551 items & 6,712 rules."
-    },
-    {
-      "column": "category_id",
-      "dtype": "int64",
-      "non_null": 42448764,
-      "pct_present": 100.0,
-      "role": "Numeric Taxonomy ID",
-      "how_used": "624 unique store taxonomy IDs preserved in the product catalog to link even unlabelled items."
-    },
-    {
-      "column": "category_code",
-      "dtype": "Hierarchical String",
-      "non_null": 28933155,
-      "pct_present": 68.16,
-      "role": "Category-Level Co-Purchase Rules",
-      "how_used": "126 readable categories (e.g., electronics.smartphone) mapped to 54 cross-category association rules."
-    },
-    {
-      "column": "brand",
-      "dtype": "String",
-      "non_null": 36331684,
-      "pct_present": 85.59,
-      "role": "Brand Analytics & Rule Readability",
-      "how_used": "3,444 brands aggregated for market-share & revenue charts and attached to all 6,712 mined product rules."
-    },
-    {
-      "column": "price",
-      "dtype": "float64 (USD)",
-      "non_null": 42448764,
-      "pct_present": 100.0,
-      "role": "Revenue, Price Tiers & Basket Value",
-      "how_used": "Avg $290.79 (max $2,574.07); computes $229.96M October purchase revenue & item price labels."
-    },
-    {
-      "column": "user_id",
-      "dtype": "int64",
-      "non_null": 42448764,
-      "pct_present": 100.0,
-      "role": "Shopper Reach & Repeat-Visit Analysis",
-      "how_used": "3,022,290 unique shoppers across 9,242,653 sessions (~3.06 sessions/shopper)."
-    },
-    {
-      "column": "user_session",
-      "dtype": "UUID String",
-      "non_null": 42448762,
-      "pct_present": 100.0,
-      "role": "Basket Grouping & 24-Partition Distribution Key",
-      "how_used": "Defines each shopping basket and hashes via blake2b(user_session) mod 24 so every session stays intact on one worker."
-    }
+    {"column":"event_time","dtype":"UTC Timestamp","non_null":42448764,"pct_present":100.00,"role":"Daily and hourly traffic profiling","how_used":"Daily and hourly traffic profiling"},
+    {"column":"event_type","dtype":"Categorical (3)","non_null":42448764,"pct_present":100.00,"role":"Funnel counts and basket event filter","how_used":"Funnel counts and basket event filter"},
+    {"column":"product_id","dtype":"int32","non_null":42448764,"pct_present":100.00,"role":"Primary item key for Apriori and SON","how_used":"Primary item key for Apriori and SON"},
+    {"column":"category_id","dtype":"int64","non_null":42448764,"pct_present":100.00,"role":"Numeric taxonomy key for unlabelled items","how_used":"Numeric taxonomy key for unlabelled items"},
+    {"column":"category_code","dtype":"Hierarchical String","non_null":28933155,"pct_present":68.16,"role":"Category-level association rules","how_used":"Category-level association rules"},
+    {"column":"brand","dtype":"String","non_null":36335756,"pct_present":85.60,"role":"Brand analytics and rule labelling","how_used":"Brand analytics and rule labelling"},
+    {"column":"price","dtype":"float64 (USD)","non_null":42448764,"pct_present":100.00,"role":"Revenue, price tiers, and item labels","how_used":"Revenue, price tiers, and item labels"},
+    {"column":"user_id","dtype":"int64","non_null":42448764,"pct_present":100.00,"role":"Unique shopper reach analysis","how_used":"Unique shopper reach analysis"},
+    {"column":"user_session","dtype":"UUID String","non_null":42448762,"pct_present":100.00,"role":"Basket grouping and fnv1a_64 % 24 sharding","how_used":"Basket grouping and fnv1a_64 % 24 sharding"}
   ],
   "daily_events": [
-    {
-      "date": "2019-10-01",
-      "views": 1208280,
-      "carts": 16658,
-      "purchases": 19307,
-      "revenue": 6275964.01
-    },
-    {
-      "date": "2019-10-02",
-      "views": 1154591,
-      "carts": 17268,
-      "purchases": 19469,
-      "revenue": 6213628.529999999
-    },
-    {
-      "date": "2019-10-03",
-      "views": 1088725,
-      "carts": 19323,
-      "purchases": 19255,
-      "revenue": 6233782.98
-    },
-    {
-      "date": "2019-10-04",
-      "views": 1346320,
-      "carts": 43829,
-      "purchases": 27041,
-      "revenue": 8623684.469999999
-    },
-    {
-      "date": "2019-10-05",
-      "views": 1271348,
-      "carts": 35497,
-      "purchases": 23494,
-      "revenue": 7341596.91
-    },
-    {
-      "date": "2019-10-06",
-      "views": 1264062,
-      "carts": 32146,
-      "purchases": 22171,
-      "revenue": 6737660.779999999
-    },
-    {
-      "date": "2019-10-07",
-      "views": 1161101,
-      "carts": 18052,
-      "purchases": 21378,
-      "revenue": 6348189.06
-    },
-    {
-      "date": "2019-10-08",
-      "views": 1329119,
-      "carts": 18442,
-      "purchases": 23072,
-      "revenue": 6819832.28
-    },
-    {
-      "date": "2019-10-09",
-      "views": 1306363,
-      "carts": 18432,
-      "purchases": 22748,
-      "revenue": 6855511.130000001
-    },
-    {
-      "date": "2019-10-10",
-      "views": 1243087,
-      "carts": 18997,
-      "purchases": 21993,
-      "revenue": 6665600.859999999
-    },
-    {
-      "date": "2019-10-11",
-      "views": 1447669,
-      "carts": 21450,
-      "purchases": 26224,
-      "revenue": 7716208.550000001
-    },
-    {
-      "date": "2019-10-12",
-      "views": 1433832,
-      "carts": 20691,
-      "purchases": 25373,
-      "revenue": 7307691.57
-    },
-    {
-      "date": "2019-10-13",
-      "views": 1584677,
-      "carts": 24833,
-      "purchases": 29561,
-      "revenue": 8457606.49
-    },
-    {
-      "date": "2019-10-14",
-      "views": 1381439,
-      "carts": 44858,
-      "purchases": 28405,
-      "revenue": 9356691.65
-    },
-    {
-      "date": "2019-10-15",
-      "views": 1466305,
-      "carts": 49548,
-      "purchases": 26372,
-      "revenue": 8653065.29
-    },
-    {
-      "date": "2019-10-16",
-      "views": 1445717,
-      "carts": 45279,
-      "purchases": 31394,
-      "revenue": 9747239.24
-    },
-    {
-      "date": "2019-10-17",
-      "views": 1338311,
-      "carts": 40378,
-      "purchases": 28318,
-      "revenue": 9026143.14
-    },
-    {
-      "date": "2019-10-18",
-      "views": 1415805,
-      "carts": 40144,
-      "purchases": 25850,
-      "revenue": 8155785.130000001
-    },
-    {
-      "date": "2019-10-19",
-      "views": 1385171,
-      "carts": 39465,
-      "purchases": 24657,
-      "revenue": 7562479.359999999
-    },
-    {
-      "date": "2019-10-20",
-      "views": 1444360,
-      "carts": 40534,
-      "purchases": 25098,
-      "revenue": 7515713.04
-    },
-    {
-      "date": "2019-10-21",
-      "views": 1343574,
-      "carts": 36675,
-      "purchases": 25167,
-      "revenue": 7862635.0
-    },
-    {
-      "date": "2019-10-22",
-      "views": 1354534,
-      "carts": 36953,
-      "purchases": 25385,
-      "revenue": 7914693.04
-    },
-    {
-      "date": "2019-10-23",
-      "views": 1319988,
-      "carts": 36407,
-      "purchases": 24731,
-      "revenue": 7615371.54
-    },
-    {
-      "date": "2019-10-24",
-      "views": 1256779,
-      "carts": 35723,
-      "purchases": 23999,
-      "revenue": 7470344.600000001
-    },
-    {
-      "date": "2019-10-25",
-      "views": 1374584,
-      "carts": 36815,
-      "purchases": 23929,
-      "revenue": 7248617.98
-    },
-    {
-      "date": "2019-10-26",
-      "views": 1289839,
-      "carts": 34776,
-      "purchases": 22653,
-      "revenue": 6917602.84
-    },
-    {
-      "date": "2019-10-27",
-      "views": 1330894,
-      "carts": 34256,
-      "purchases": 23403,
-      "revenue": 7198460.82
-    },
-    {
-      "date": "2019-10-28",
-      "views": 1221930,
-      "carts": 17838,
-      "purchases": 21112,
-      "revenue": 6591728.24
-    },
-    {
-      "date": "2019-10-29",
-      "views": 1190081,
-      "carts": 17455,
-      "purchases": 20374,
-      "revenue": 6433438.43
-    },
-    {
-      "date": "2019-10-30",
-      "views": 1172332,
-      "carts": 16996,
-      "purchases": 20817,
-      "revenue": 6634069.51
-    },
-    {
-      "date": "2019-10-31",
-      "views": 1208582,
-      "carts": 16798,
-      "purchases": 20099,
-      "revenue": 6456465.8
-    }
+    {"date":"2019-10-01","views":1208280,"carts":16658,"purchases":19307,"revenue":6275964.01},
+    {"date":"2019-10-02","views":1154591,"carts":17268,"purchases":19469,"revenue":6213628.53},
+    {"date":"2019-10-03","views":1088725,"carts":19323,"purchases":19255,"revenue":6233782.98},
+    {"date":"2019-10-04","views":1346320,"carts":43829,"purchases":27041,"revenue":8623684.47},
+    {"date":"2019-10-05","views":1271348,"carts":35497,"purchases":23494,"revenue":7341596.91},
+    {"date":"2019-10-06","views":1264062,"carts":32146,"purchases":22171,"revenue":6737660.78},
+    {"date":"2019-10-07","views":1161101,"carts":18052,"purchases":21378,"revenue":6348189.06},
+    {"date":"2019-10-08","views":1329119,"carts":18442,"purchases":23072,"revenue":6819832.28},
+    {"date":"2019-10-09","views":1306363,"carts":18432,"purchases":22748,"revenue":6855511.13},
+    {"date":"2019-10-10","views":1243087,"carts":18997,"purchases":21993,"revenue":6665600.86},
+    {"date":"2019-10-11","views":1447669,"carts":21450,"purchases":26224,"revenue":7716208.55},
+    {"date":"2019-10-12","views":1433832,"carts":20691,"purchases":25373,"revenue":7307691.57},
+    {"date":"2019-10-13","views":1584677,"carts":24833,"purchases":29561,"revenue":8457606.49},
+    {"date":"2019-10-14","views":1381439,"carts":44858,"purchases":28405,"revenue":9356691.65},
+    {"date":"2019-10-15","views":1466305,"carts":49548,"purchases":26372,"revenue":8653065.29},
+    {"date":"2019-10-16","views":1445717,"carts":45279,"purchases":31394,"revenue":9747239.24},
+    {"date":"2019-10-17","views":1338311,"carts":40378,"purchases":28318,"revenue":9026143.14},
+    {"date":"2019-10-18","views":1415805,"carts":40144,"purchases":25850,"revenue":8155785.13},
+    {"date":"2019-10-19","views":1385171,"carts":39465,"purchases":24657,"revenue":7562479.36},
+    {"date":"2019-10-20","views":1444360,"carts":40534,"purchases":25098,"revenue":7515713.04},
+    {"date":"2019-10-21","views":1343574,"carts":36675,"purchases":25167,"revenue":7862635.00},
+    {"date":"2019-10-22","views":1354534,"carts":36953,"purchases":25385,"revenue":7914693.04},
+    {"date":"2019-10-23","views":1319988,"carts":36407,"purchases":24731,"revenue":7615371.54},
+    {"date":"2019-10-24","views":1256779,"carts":35723,"purchases":23999,"revenue":7470344.60},
+    {"date":"2019-10-25","views":1374584,"carts":36815,"purchases":23929,"revenue":7248617.98},
+    {"date":"2019-10-26","views":1289839,"carts":34776,"purchases":22653,"revenue":6917602.84},
+    {"date":"2019-10-27","views":1330894,"carts":34256,"purchases":23403,"revenue":7198460.82},
+    {"date":"2019-10-28","views":1221930,"carts":17838,"purchases":21112,"revenue":6591728.24},
+    {"date":"2019-10-29","views":1190081,"carts":17455,"purchases":20374,"revenue":6433438.43},
+    {"date":"2019-10-30","views":1172332,"carts":16996,"purchases":20817,"revenue":6634069.51},
+    {"date":"2019-10-31","views":1208582,"carts":16798,"purchases":20099,"revenue":6456465.80}
   ],
   "hourly_events": [
-    {
-      "hour": 0,
-      "views": 299874,
-      "carts": 3982,
-      "purchases": 2949
-    },
-    {
-      "hour": 1,
-      "views": 545742,
-      "carts": 7759,
-      "purchases": 5526
-    },
-    {
-      "hour": 2,
-      "views": 1037315,
-      "carts": 17764,
-      "purchases": 13968
-    },
-    {
-      "hour": 3,
-      "views": 1485926,
-      "carts": 34725,
-      "purchases": 29634
-    },
-    {
-      "hour": 4,
-      "views": 1826454,
-      "carts": 48043,
-      "purchases": 41146
-    },
-    {
-      "hour": 5,
-      "views": 2020538,
-      "carts": 57024,
-      "purchases": 48071
-    },
-    {
-      "hour": 6,
-      "views": 2154468,
-      "carts": 62619,
-      "purchases": 52005
-    },
-    {
-      "hour": 7,
-      "views": 2217746,
-      "carts": 64566,
-      "purchases": 53406
-    },
-    {
-      "hour": 8,
-      "views": 2267899,
-      "carts": 67031,
-      "purchases": 55197
-    },
-    {
-      "hour": 9,
-      "views": 2229264,
-      "carts": 67236,
-      "purchases": 55183
-    },
-    {
-      "hour": 10,
-      "views": 2181560,
-      "carts": 63713,
-      "purchases": 51904
-    },
-    {
-      "hour": 11,
-      "views": 2086826,
-      "carts": 59758,
-      "purchases": 47311
-    },
-    {
-      "hour": 12,
-      "views": 2040927,
-      "carts": 55053,
-      "purchases": 41888
-    },
-    {
-      "hour": 13,
-      "views": 2263632,
-      "carts": 52222,
-      "purchases": 39138
-    },
-    {
-      "hour": 14,
-      "views": 2590385,
-      "carts": 50802,
-      "purchases": 37363
-    },
-    {
-      "hour": 15,
-      "views": 2892601,
-      "carts": 50657,
-      "purchases": 37632
-    },
-    {
-      "hour": 16,
-      "views": 2972082,
-      "carts": 46888,
-      "purchases": 35773
-    },
-    {
-      "hour": 17,
-      "views": 2663340,
-      "carts": 39505,
-      "purchases": 30873
-    },
-    {
-      "hour": 18,
-      "views": 2069720,
-      "carts": 30918,
-      "purchases": 24325
-    },
-    {
-      "hour": 19,
-      "views": 1304238,
-      "carts": 20184,
-      "purchases": 16748
-    },
-    {
-      "hour": 20,
-      "views": 722821,
-      "carts": 11511,
-      "purchases": 9892
-    },
-    {
-      "hour": 21,
-      "views": 425189,
-      "carts": 6955,
-      "purchases": 6278
-    },
-    {
-      "hour": 22,
-      "views": 264826,
-      "carts": 4392,
-      "purchases": 3837
-    },
-    {
-      "hour": 23,
-      "views": 216026,
-      "carts": 3209,
-      "purchases": 2802
-    }
+    {"hour":0,"views":299874,"carts":3982,"purchases":2949},
+    {"hour":1,"views":545742,"carts":7759,"purchases":5526},
+    {"hour":2,"views":1037315,"carts":17764,"purchases":13968},
+    {"hour":3,"views":1485926,"carts":34725,"purchases":29634},
+    {"hour":4,"views":1826454,"carts":48043,"purchases":41146},
+    {"hour":5,"views":2020538,"carts":57024,"purchases":48071},
+    {"hour":6,"views":2154468,"carts":62619,"purchases":52005},
+    {"hour":7,"views":2217746,"carts":64566,"purchases":53406},
+    {"hour":8,"views":2267899,"carts":67031,"purchases":55197},
+    {"hour":9,"views":2229264,"carts":67236,"purchases":55183},
+    {"hour":10,"views":2181560,"carts":63713,"purchases":51904},
+    {"hour":11,"views":2086826,"carts":59758,"purchases":47311},
+    {"hour":12,"views":2040927,"carts":55053,"purchases":41888},
+    {"hour":13,"views":2263632,"carts":52222,"purchases":39138},
+    {"hour":14,"views":2590385,"carts":50802,"purchases":37363},
+    {"hour":15,"views":2892601,"carts":50657,"purchases":37632},
+    {"hour":16,"views":2972082,"carts":46888,"purchases":35773},
+    {"hour":17,"views":2663340,"carts":39505,"purchases":30873},
+    {"hour":18,"views":2069720,"carts":30918,"purchases":24325},
+    {"hour":19,"views":1304238,"carts":20184,"purchases":16748},
+    {"hour":20,"views":722821,"carts":11511,"purchases":9892},
+    {"hour":21,"views":425189,"carts":6955,"purchases":6278},
+    {"hour":22,"views":264826,"carts":4392,"purchases":3837},
+    {"hour":23,"views":216026,"carts":3209,"purchases":2802}
   ],
   "top_brands": [
-    {
-      "brand": "samsung",
-      "events": 5282775,
-      "purchases": 172896,
-      "revenue": 46407532.61,
-      "avg_price": 330.33
-    },
-    {
-      "brand": "apple",
-      "events": 4122554,
-      "purchases": 142873,
-      "revenue": 111209268.82,
-      "avg_price": 832.18
-    },
-    {
-      "brand": "xiaomi",
-      "events": 3083763,
-      "purchases": 56616,
-      "revenue": 9194033.29,
-      "avg_price": 200.46
-    },
-    {
-      "brand": "huawei",
-      "events": 1111205,
-      "purchases": 23501,
-      "revenue": 4883421.74,
-      "avg_price": 264.58
-    },
-    {
-      "brand": "lucente",
-      "events": 655861,
-      "purchases": 11578,
-      "revenue": 3124113.37,
-      "avg_price": 254.08
-    },
-    {
-      "brand": "lg",
-      "events": 562404,
-      "purchases": 8727,
-      "revenue": 3387887.96,
-      "avg_price": 451.59
-    },
-    {
-      "brand": "bosch",
-      "events": 557090,
-      "purchases": 5705,
-      "revenue": 1248729.09,
-      "avg_price": 257.24
-    },
-    {
-      "brand": "oppo",
-      "events": 482887,
-      "purchases": 10891,
-      "revenue": 2412959.76,
-      "avg_price": 307.64
-    },
-    {
-      "brand": "sony",
-      "events": 456644,
-      "purchases": 6729,
-      "revenue": 2478196.68,
-      "avg_price": 419.32
-    },
-    {
-      "brand": "acer",
-      "events": 428153,
-      "purchases": 6882,
-      "revenue": 3576719.52,
-      "avg_price": 604.09
-    },
-    {
-      "brand": "cordiant",
-      "events": 368277,
-      "purchases": 10551,
-      "revenue": 517641.21,
-      "avg_price": 47.85
-    },
-    {
-      "brand": "artel",
-      "events": 338203,
-      "purchases": 6124,
-      "revenue": 1034152.41,
-      "avg_price": 172.67
-    },
-    {
-      "brand": "lenovo",
-      "events": 338103,
-      "purchases": 4578,
-      "revenue": 1752638.53,
-      "avg_price": 535.76
-    },
-    {
-      "brand": "hp",
-      "events": 305242,
-      "purchases": 3596,
-      "revenue": 1227215.99,
-      "avg_price": 482.54
-    },
-    {
-      "brand": "indesit",
-      "events": 290101,
-      "purchases": 5024,
-      "revenue": 1250060.95,
-      "avg_price": 255.94
-    },
-    {
-      "brand": "dauscher",
-      "events": 289853,
-      "purchases": 3531,
-      "revenue": 608437.02,
-      "avg_price": 214.05
-    },
-    {
-      "brand": "philips",
-      "events": 282699,
-      "purchases": 4463,
-      "revenue": 514433.4,
-      "avg_price": 159.21
-    },
-    {
-      "brand": "redmond",
-      "events": 279734,
-      "purchases": 4003,
-      "revenue": 273168.98,
-      "avg_price": 78.16
-    },
-    {
-      "brand": "respect",
-      "events": 271167,
-      "purchases": 1857,
-      "revenue": 139626.74,
-      "avg_price": 79.32
-    },
-    {
-      "brand": "casio",
-      "events": 258000,
-      "purchases": 2687,
-      "revenue": 223266.26,
-      "avg_price": 126.96
-    }
+    {"brand":"samsung","events":5282775,"purchases":172896,"revenue":46407532.61,"avg_price":330.33},
+    {"brand":"apple","events":4122554,"purchases":142873,"revenue":111209268.82,"avg_price":832.18},
+    {"brand":"xiaomi","events":3083763,"purchases":56616,"revenue":9194033.29,"avg_price":200.46},
+    {"brand":"huawei","events":1111205,"purchases":23501,"revenue":4883421.74,"avg_price":264.58},
+    {"brand":"lucente","events":655861,"purchases":11578,"revenue":3124113.37,"avg_price":254.08},
+    {"brand":"lg","events":562404,"purchases":8727,"revenue":3387887.96,"avg_price":451.59},
+    {"brand":"bosch","events":557090,"purchases":5705,"revenue":1248729.09,"avg_price":257.24},
+    {"brand":"oppo","events":482887,"purchases":10891,"revenue":2412959.76,"avg_price":307.64},
+    {"brand":"sony","events":456644,"purchases":6729,"revenue":2478196.68,"avg_price":419.32},
+    {"brand":"acer","events":428153,"purchases":6882,"revenue":3576719.52,"avg_price":604.09},
+    {"brand":"cordiant","events":368277,"purchases":10551,"revenue":517641.21,"avg_price":47.85},
+    {"brand":"artel","events":338203,"purchases":6124,"revenue":1034152.41,"avg_price":172.67},
+    {"brand":"lenovo","events":338103,"purchases":4578,"revenue":1752638.53,"avg_price":535.76},
+    {"brand":"hp","events":305242,"purchases":3596,"revenue":1227215.99,"avg_price":482.54},
+    {"brand":"indesit","events":290101,"purchases":5024,"revenue":1250060.95,"avg_price":255.94},
+    {"brand":"dauscher","events":289853,"purchases":3531,"revenue":608437.02,"avg_price":214.05},
+    {"brand":"philips","events":282699,"purchases":4463,"revenue":514433.40,"avg_price":159.21},
+    {"brand":"redmond","events":279734,"purchases":4003,"revenue":273168.98,"avg_price":78.16},
+    {"brand":"respect","events":271167,"purchases":1857,"revenue":139626.74,"avg_price":79.32},
+    {"brand":"casio","events":258000,"purchases":2687,"revenue":223266.26,"avg_price":126.96}
   ],
   "top_categories": [
-    {
-      "category_code": "electronics.smartphone",
-      "events": 11507231,
-      "purchases": 338018,
-      "revenue": 157049623.37,
-      "avg_price": 471.95
-    },
-    {
-      "category_code": "electronics.clocks",
-      "events": 1311033,
-      "purchases": 17906,
-      "revenue": 4818305.47,
-      "avg_price": 294.45
-    },
-    {
-      "category_code": "computers.notebook",
-      "events": 1137623,
-      "purchases": 15590,
-      "revenue": 8979887.25,
-      "avg_price": 711.36
-    },
-    {
-      "category_code": "electronics.video.tv",
-      "events": 1113750,
-      "purchases": 21565,
-      "revenue": 8423407.86,
-      "avg_price": 441.9
-    },
-    {
-      "category_code": "electronics.audio.headphone",
-      "events": 1100188,
-      "purchases": 30503,
-      "revenue": 3539126.99,
-      "avg_price": 97.57
-    },
-    {
-      "category_code": "appliances.kitchen.refrigerators",
-      "events": 887755,
-      "purchases": 11218,
-      "revenue": 3830077.01,
-      "avg_price": 397.01
-    },
-    {
-      "category_code": "appliances.kitchen.washer",
-      "events": 869404,
-      "purchases": 16148,
-      "revenue": 4658646.59,
-      "avg_price": 331.12
-    },
-    {
-      "category_code": "appliances.environment.vacuum",
-      "events": 801670,
-      "purchases": 12378,
-      "revenue": 1716425.41,
-      "avg_price": 169.25
-    },
-    {
-      "category_code": "apparel.shoes",
-      "events": 763901,
-      "purchases": 4255,
-      "revenue": 366486.97,
-      "avg_price": 89.58
-    },
-    {
-      "category_code": "auto.accessories.player",
-      "events": 470208,
-      "purchases": 4647,
-      "revenue": 523241.8,
-      "avg_price": 137.41
-    },
-    {
-      "category_code": "computers.desktop",
-      "events": 424242,
-      "purchases": 3232,
-      "revenue": 1116821.98,
-      "avg_price": 535.68
-    },
-    {
-      "category_code": "apparel.shoes.keds",
-      "events": 410304,
-      "purchases": 2711,
-      "revenue": 188218.5,
-      "avg_price": 78.36
-    },
-    {
-      "category_code": "furniture.bedroom.bed",
-      "events": 358453,
-      "purchases": 2166,
-      "revenue": 375936.04,
-      "avg_price": 206.16
-    },
-    {
-      "category_code": "electronics.tablet",
-      "events": 316735,
-      "purchases": 5603,
-      "revenue": 1610973.78,
-      "avg_price": 341.32
-    },
-    {
-      "category_code": "electronics.audio.subwoofer",
-      "events": 313664,
-      "purchases": 3348,
-      "revenue": 300022.08,
-      "avg_price": 92.03
-    },
-    {
-      "category_code": "furniture.living_room.cabinet",
-      "events": 301410,
-      "purchases": 1887,
-      "revenue": 452398.4,
-      "avg_price": 251.75
-    },
-    {
-      "category_code": "construction.tools.drill",
-      "events": 279948,
-      "purchases": 2790,
-      "revenue": 230588.81,
-      "avg_price": 119.97
-    },
-    {
-      "category_code": "electronics.telephone",
-      "events": 247628,
-      "purchases": 3738,
-      "revenue": 126731.29,
-      "avg_price": 36.75
-    },
-    {
-      "category_code": "auto.accessories.videoregister",
-      "events": 224076,
-      "purchases": 2375,
-      "revenue": 272614.34,
-      "avg_price": 117.07
-    },
-    {
-      "category_code": "kids.carriage",
-      "events": 220242,
-      "purchases": 2281,
-      "revenue": 370673.42,
-      "avg_price": 199.49
-    }
+    {"category_code":"electronics.smartphone","events":11507231,"purchases":338018,"revenue":157049623.37,"avg_price":471.95},
+    {"category_code":"electronics.clocks","events":1311033,"purchases":17906,"revenue":4818305.47,"avg_price":294.45},
+    {"category_code":"computers.notebook","events":1137623,"purchases":15590,"revenue":8979887.25,"avg_price":711.36},
+    {"category_code":"electronics.video.tv","events":1113750,"purchases":21565,"revenue":8423407.86,"avg_price":441.90},
+    {"category_code":"electronics.audio.headphone","events":1100188,"purchases":30503,"revenue":3539126.99,"avg_price":97.57},
+    {"category_code":"appliances.kitchen.refrigerators","events":887755,"purchases":11218,"revenue":3830077.01,"avg_price":397.01},
+    {"category_code":"appliances.kitchen.washer","events":869404,"purchases":16148,"revenue":4658646.59,"avg_price":331.12},
+    {"category_code":"appliances.environment.vacuum","events":801670,"purchases":12378,"revenue":1716425.41,"avg_price":169.25},
+    {"category_code":"apparel.shoes","events":763901,"purchases":4255,"revenue":366486.97,"avg_price":89.58},
+    {"category_code":"auto.accessories.player","events":470208,"purchases":4647,"revenue":523241.80,"avg_price":137.41},
+    {"category_code":"computers.desktop","events":424242,"purchases":3232,"revenue":1116821.98,"avg_price":535.68},
+    {"category_code":"apparel.shoes.keds","events":410304,"purchases":2711,"revenue":188218.50,"avg_price":78.36},
+    {"category_code":"furniture.bedroom.bed","events":358453,"purchases":2166,"revenue":375936.04,"avg_price":206.16},
+    {"category_code":"electronics.tablet","events":316735,"purchases":5603,"revenue":1610973.78,"avg_price":341.32},
+    {"category_code":"electronics.audio.subwoofer","events":313664,"purchases":3348,"revenue":300022.08,"avg_price":92.03},
+    {"category_code":"furniture.living_room.cabinet","events":301410,"purchases":1887,"revenue":452398.40,"avg_price":251.75},
+    {"category_code":"construction.tools.drill","events":279948,"purchases":2790,"revenue":230588.81,"avg_price":119.97},
+    {"category_code":"electronics.telephone","events":247628,"purchases":3738,"revenue":126731.29,"avg_price":36.75},
+    {"category_code":"auto.accessories.videoregister","events":224076,"purchases":2375,"revenue":272614.34,"avg_price":117.07},
+    {"category_code":"kids.carriage","events":220242,"purchases":2281,"revenue":370673.42,"avg_price":199.49}
   ],
   "top_products": [
-    {
-      "product_id": 1004856,
-      "category_id": "2053013555631882655",
-      "category_code": "electronics.smartphone",
-      "brand": "samsung",
-      "price": 130.76,
-      "views": 419287,
-      "carts": 52123,
-      "purchases": 28944,
-      "revenue": 3798956.42
-    },
-    {
-      "product_id": 1004767,
-      "category_id": "2053013555631882655",
-      "category_code": "electronics.smartphone",
-      "brand": "samsung",
-      "price": 254.82,
-      "views": 378777,
-      "carts": 37649,
-      "purchases": 21806,
-      "revenue": 5430723.43
-    },
-    {
-      "product_id": 1004833,
-      "category_id": "2053013555631882655",
-      "category_code": "electronics.smartphone",
-      "brand": "samsung",
-      "price": 174.76,
-      "views": 203018,
-      "carts": 21830,
-      "purchases": 12697,
-      "revenue": 2184501.96
-    },
-    {
-      "product_id": 1005115,
-      "category_id": "2053013555631882655",
-      "category_code": "electronics.smartphone",
-      "brand": "apple",
-      "price": 975.57,
-      "views": 327715,
-      "carts": 15528,
-      "purchases": 12543,
-      "revenue": 12406807.35
-    },
-    {
-      "product_id": 4804056,
-      "category_id": "2053013554658804075",
-      "category_code": "electronics.audio.headphone",
-      "brand": "apple",
-      "price": 161.98,
-      "views": 179092,
-      "carts": 22761,
-      "purchases": 12381,
-      "revenue": 1990026.68
-    },
-    {
-      "product_id": 1004870,
-      "category_id": "2053013555631882655",
-      "category_code": "electronics.smartphone",
-      "brand": "samsung",
-      "price": 286.86,
-      "views": 190435,
-      "carts": 19451,
-      "purchases": 10615,
-      "revenue": 3027098.05
-    },
-    {
-      "product_id": 1002544,
-      "category_id": "2053013555631882655",
-      "category_code": "electronics.smartphone",
-      "brand": "apple",
-      "price": 464.13,
-      "views": 179249,
-      "carts": 15799,
-      "purchases": 10549,
-      "revenue": 4855702.39
-    },
-    {
-      "product_id": 1004249,
-      "category_id": "2053013555631882655",
-      "category_code": "electronics.smartphone",
-      "brand": "apple",
-      "price": 739.81,
-      "views": 207422,
-      "carts": 14558,
-      "purchases": 9090,
-      "revenue": 6730112.92
-    },
-    {
-      "product_id": 1004836,
-      "category_id": "2053013555631882655",
-      "category_code": "electronics.smartphone",
-      "brand": "samsung",
-      "price": 241.19,
-      "views": 143985,
-      "carts": 14093,
-      "purchases": 7691,
-      "revenue": 1761450.64
-    },
-    {
-      "product_id": 1005105,
-      "category_id": "2053013555631882655",
-      "category_code": "electronics.smartphone",
-      "brand": "apple",
-      "price": 1415.48,
-      "views": 197930,
-      "carts": 10375,
-      "purchases": 7293,
-      "revenue": 10239248.68
-    },
-    {
-      "product_id": 5100816,
-      "category_id": "2053013553375346967",
-      "category_code": "",
-      "brand": "xiaomi",
-      "price": 29.51,
-      "views": 164608,
-      "carts": 17579,
-      "purchases": 7273,
-      "revenue": 208635.8
-    },
-    {
-      "product_id": 1002524,
-      "category_id": "2053013555631882655",
-      "category_code": "electronics.smartphone",
-      "brand": "apple",
-      "price": 515.67,
-      "views": 117273,
-      "carts": 10300,
-      "purchases": 6633,
-      "revenue": 3538299.12
-    },
-    {
-      "product_id": 1004873,
-      "category_id": "2053013555631882655",
-      "category_code": "electronics.smartphone",
-      "brand": "samsung",
-      "price": 388.81,
-      "views": 137342,
-      "carts": 10597,
-      "purchases": 6053,
-      "revenue": 2269184.63
-    },
-    {
-      "product_id": 1002633,
-      "category_id": "2053013555631882655",
-      "category_code": "electronics.smartphone",
-      "brand": "apple",
-      "price": 360.08,
-      "views": 109305,
-      "carts": 8915,
-      "purchases": 5301,
-      "revenue": 1902768.52
-    },
-    {
-      "product_id": 1004741,
-      "category_id": "2053013555631882655",
-      "category_code": "electronics.smartphone",
-      "brand": "xiaomi",
-      "price": 185.71,
-      "views": 151176,
-      "carts": 11039,
-      "purchases": 5276,
-      "revenue": 1004221.94
-    },
-    {
-      "product_id": 1005100,
-      "category_id": "2053013555631882655",
-      "category_code": "electronics.smartphone",
-      "brand": "samsung",
-      "price": 154.42,
-      "views": 108469,
-      "carts": 9180,
-      "purchases": 4637,
-      "revenue": 670291.57
-    },
-    {
-      "product_id": 1004750,
-      "category_id": "2053013555631882655",
-      "category_code": "electronics.smartphone",
-      "brand": "samsung",
-      "price": 197.43,
-      "views": 108847,
-      "carts": 8182,
-      "purchases": 4597,
-      "revenue": 903626.06
-    },
-    {
-      "product_id": 1003306,
-      "category_id": "2053013555631882655",
-      "category_code": "electronics.smartphone",
-      "brand": "apple",
-      "price": 588.77,
-      "views": 104177,
-      "carts": 7081,
-      "purchases": 4375,
-      "revenue": 2552587.18
-    },
-    {
-      "product_id": 1004739,
-      "category_id": "2053013555631882655",
-      "category_code": "electronics.smartphone",
-      "brand": "xiaomi",
-      "price": 197.55,
-      "views": 137295,
-      "carts": 9332,
-      "purchases": 4243,
-      "revenue": 813739.2
-    },
-    {
-      "product_id": 1004838,
-      "category_id": "2053013555631882655",
-      "category_code": "electronics.smartphone",
-      "brand": "oppo",
-      "price": 179.38,
-      "views": 98918,
-      "carts": 7751,
-      "purchases": 3979,
-      "revenue": 681725.85
-    },
-    {
-      "product_id": 1004565,
-      "category_id": "2053013555631882655",
-      "category_code": "electronics.smartphone",
-      "brand": "huawei",
-      "price": 177.47,
-      "views": 101664,
-      "carts": 6726,
-      "purchases": 3613,
-      "revenue": 608532.64
-    },
-    {
-      "product_id": 4804295,
-      "category_id": "2053013554658804075",
-      "category_code": "electronics.audio.headphone",
-      "brand": "xiaomi",
-      "price": 23.13,
-      "views": 105958,
-      "carts": 7954,
-      "purchases": 3567,
-      "revenue": 81669.17
-    },
-    {
-      "product_id": 1004858,
-      "category_id": "2053013555631882655",
-      "category_code": "electronics.smartphone",
-      "brand": "samsung",
-      "price": 134.42,
-      "views": 69543,
-      "carts": 6979,
-      "purchases": 3534,
-      "revenue": 465454.72
-    },
-    {
-      "product_id": 1004785,
-      "category_id": "2053013555631882655",
-      "category_code": "electronics.smartphone",
-      "brand": "huawei",
-      "price": 278.55,
-      "views": 116315,
-      "carts": 6573,
-      "purchases": 3506,
-      "revenue": 948467.5
-    },
-    {
-      "product_id": 4804055,
-      "category_id": "2053013554658804075",
-      "category_code": "electronics.audio.headphone",
-      "brand": "apple",
-      "price": 189.91,
-      "views": 76340,
-      "carts": 5824,
-      "purchases": 3410,
-      "revenue": 649853.3
-    },
-    {
-      "product_id": 1003317,
-      "category_id": "2053013555631882655",
-      "category_code": "electronics.smartphone",
-      "brand": "apple",
-      "price": 957.53,
-      "views": 99179,
-      "carts": 3207,
-      "purchases": 3220,
-      "revenue": 3051294.26
-    },
-    {
-      "product_id": 1005135,
-      "category_id": "2053013555631882655",
-      "category_code": "electronics.smartphone",
-      "brand": "apple",
-      "price": 1747.79,
-      "views": 100221,
-      "carts": 5184,
-      "purchases": 3218,
-      "revenue": 5567806.64
-    },
-    {
-      "product_id": 1004258,
-      "category_id": "2053013555631882655",
-      "category_code": "electronics.smartphone",
-      "brand": "apple",
-      "price": 735.05,
-      "views": 81387,
-      "carts": 4883,
-      "purchases": 3152,
-      "revenue": 2332809.71
-    },
-    {
-      "product_id": 1004209,
-      "category_id": "2053013555631882655",
-      "category_code": "electronics.smartphone",
-      "brand": "samsung",
-      "price": 92.64,
-      "views": 58319,
-      "carts": 4800,
-      "purchases": 2883,
-      "revenue": 256534.77
-    },
-    {
-      "product_id": 1801690,
-      "category_id": "2053013554415534427",
-      "category_code": "electronics.video.tv",
-      "brand": "samsung",
-      "price": 368.04,
-      "views": 74659,
-      "carts": 5987,
-      "purchases": 2745,
-      "revenue": 1014501.39
-    }
+    {"product_id":1004856,"category_id":"2053013555631882655","category_code":"electronics.smartphone","brand":"samsung","price":130.76,"views":419287,"carts":52123,"purchases":28944,"revenue":3798956.42},
+    {"product_id":1004767,"category_id":"2053013555631882655","category_code":"electronics.smartphone","brand":"samsung","price":254.82,"views":378777,"carts":37649,"purchases":21806,"revenue":5430723.43},
+    {"product_id":1004833,"category_id":"2053013555631882655","category_code":"electronics.smartphone","brand":"samsung","price":174.76,"views":203018,"carts":21830,"purchases":12697,"revenue":2184501.96},
+    {"product_id":1005115,"category_id":"2053013555631882655","category_code":"electronics.smartphone","brand":"apple","price":975.57,"views":327715,"carts":15528,"purchases":12543,"revenue":12406807.35},
+    {"product_id":4804056,"category_id":"2053013554658804075","category_code":"electronics.audio.headphone","brand":"apple","price":161.98,"views":179092,"carts":22761,"purchases":12381,"revenue":1990026.68},
+    {"product_id":1004870,"category_id":"2053013555631882655","category_code":"electronics.smartphone","brand":"samsung","price":286.86,"views":190435,"carts":19451,"purchases":10615,"revenue":3027098.05},
+    {"product_id":1002544,"category_id":"2053013555631882655","category_code":"electronics.smartphone","brand":"apple","price":464.13,"views":179249,"carts":15799,"purchases":10549,"revenue":4855702.39},
+    {"product_id":1004249,"category_id":"2053013555631882655","category_code":"electronics.smartphone","brand":"apple","price":739.81,"views":207422,"carts":14558,"purchases":9090,"revenue":6730112.92},
+    {"product_id":1004836,"category_id":"2053013555631882655","category_code":"electronics.smartphone","brand":"samsung","price":241.19,"views":143985,"carts":14093,"purchases":7691,"revenue":1761450.64},
+    {"product_id":1005105,"category_id":"2053013555631882655","category_code":"electronics.smartphone","brand":"apple","price":1415.48,"views":197930,"carts":10375,"purchases":7293,"revenue":10239248.68},
+    {"product_id":5100816,"category_id":"2053013553375346967","category_code":"","brand":"xiaomi","price":29.51,"views":164608,"carts":17579,"purchases":7273,"revenue":208635.80},
+    {"product_id":1002524,"category_id":"2053013555631882655","category_code":"electronics.smartphone","brand":"apple","price":515.67,"views":117273,"carts":10300,"purchases":6633,"revenue":3538299.12},
+    {"product_id":1004873,"category_id":"2053013555631882655","category_code":"electronics.smartphone","brand":"samsung","price":388.81,"views":137342,"carts":10597,"purchases":6053,"revenue":2269184.63},
+    {"product_id":1002633,"category_id":"2053013555631882655","category_code":"electronics.smartphone","brand":"apple","price":360.08,"views":109305,"carts":8915,"purchases":5301,"revenue":1902768.52},
+    {"product_id":1004741,"category_id":"2053013555631882655","category_code":"electronics.smartphone","brand":"xiaomi","price":185.71,"views":151176,"carts":11039,"purchases":5276,"revenue":1004221.94},
+    {"product_id":1005100,"category_id":"2053013555631882655","category_code":"electronics.smartphone","brand":"samsung","price":154.42,"views":108469,"carts":9180,"purchases":4637,"revenue":670291.57},
+    {"product_id":1004750,"category_id":"2053013555631882655","category_code":"electronics.smartphone","brand":"samsung","price":197.43,"views":108847,"carts":8182,"purchases":4597,"revenue":903626.06},
+    {"product_id":1003306,"category_id":"2053013555631882655","category_code":"electronics.smartphone","brand":"apple","price":588.77,"views":104177,"carts":7081,"purchases":4375,"revenue":2552587.18},
+    {"product_id":1004739,"category_id":"2053013555631882655","category_code":"electronics.smartphone","brand":"xiaomi","price":197.55,"views":137295,"carts":9332,"purchases":4243,"revenue":813739.20},
+    {"product_id":1004838,"category_id":"2053013555631882655","category_code":"electronics.smartphone","brand":"oppo","price":179.38,"views":98918,"carts":7751,"purchases":3979,"revenue":681725.85},
+    {"product_id":1004565,"category_id":"2053013555631882655","category_code":"electronics.smartphone","brand":"huawei","price":177.47,"views":101664,"carts":6726,"purchases":3613,"revenue":608532.64},
+    {"product_id":4804295,"category_id":"2053013554658804075","category_code":"electronics.audio.headphone","brand":"xiaomi","price":23.13,"views":105958,"carts":7954,"purchases":3567,"revenue":81669.17},
+    {"product_id":1004858,"category_id":"2053013555631882655","category_code":"electronics.smartphone","brand":"samsung","price":134.42,"views":69543,"carts":6979,"purchases":3534,"revenue":465454.72},
+    {"product_id":1004785,"category_id":"2053013555631882655","category_code":"electronics.smartphone","brand":"huawei","price":278.55,"views":116315,"carts":6573,"purchases":3506,"revenue":948467.50},
+    {"product_id":4804055,"category_id":"2053013554658804075","category_code":"electronics.audio.headphone","brand":"apple","price":189.91,"views":76340,"carts":5824,"purchases":3410,"revenue":649853.30},
+    {"product_id":1003317,"category_id":"2053013555631882655","category_code":"electronics.smartphone","brand":"apple","price":957.53,"views":99179,"carts":3207,"purchases":3220,"revenue":3051294.26},
+    {"product_id":1005135,"category_id":"2053013555631882655","category_code":"electronics.smartphone","brand":"apple","price":1747.79,"views":100221,"carts":5184,"purchases":3218,"revenue":5567806.64},
+    {"product_id":1004258,"category_id":"2053013555631882655","category_code":"electronics.smartphone","brand":"apple","price":735.05,"views":81387,"carts":4883,"purchases":3152,"revenue":2332809.71},
+    {"product_id":1004209,"category_id":"2053013555631882655","category_code":"electronics.smartphone","brand":"samsung","price":92.64,"views":58319,"carts":4800,"purchases":2883,"revenue":256534.77},
+    {"product_id":1801690,"category_id":"2053013554415534427","category_code":"electronics.video.tv","brand":"samsung","price":368.04,"views":74659,"carts":5987,"purchases":2745,"revenue":1014501.39}
   ]
 }

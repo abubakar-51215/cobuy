@@ -1,150 +1,150 @@
 # CoBuy — Individual Viva Preparation Pack (45 Questions & Model Answers)
 
-Each member must be able to explain the whole system and defend their own modules with real measurements.
+Each member must be able to explain the full C++17 + C# .NET architecture and defend their owned modules with real measured numbers.
 
 ---
 
-## Part A — Muhammad Ahmad Ijaz (233566): Data, Baseline, Correctness & Scaling (15 Q&A)
+## Part A — Muhammad Ahmad Ijaz (233566): Data, C++ Baseline, Correctness & Scaling (15 Q&A)
 
 1. **Why did you switch from `cart + purchase` baskets to `view` baskets?**  
-   In Part 1 we set an objective workload rule: if fewer than 20% of `cart + purchase` baskets contain 2+ items, switch to `view`. Profiling 2M rows of `2019-Oct.csv` gave only 8.3% multi-item baskets and 0 frequent pairs for `cart + purchase`, whereas `view` gave 50.9% multi-item baskets (49.97% across all 9.24M baskets) and 3,356 frequent pairs at `s = 0.01%`.
+   In Part 1 we set an objective workload rule: if fewer than 20% of `cart + purchase` baskets contain 2+ items, switch to `view`. Profiling `2019-Oct.csv` gave only 8.3% multi-item baskets and 0 frequent pairs for `cart + purchase`, whereas `view` gave 49.97% multi-item baskets across 9,242,653 baskets and 3,356 frequent pairs (6,712 rules) at s = 0.01%.
 
 2. **Why is this dataset computationally complex?**  
-   Three reasons measured directly on the full file: (a) **Pair explosion:** 166,794 unique products create 13.91 billion possible pairs (~55.6 GB dense); Apriori pruning removes 99.9256% of them. (b) **Severe skew:** median basket size is 1, p99 is 20, max is 868 (376,278 pair updates in a single basket). (c) **Sparsity:** 108.2M raw pair checks yield only 3,356 frequent pairs.
+   Three measured reasons: (a) Pair explosion — 166,794 unique products create 13.91 billion possible pairs (~55.6 GB dense); Apriori pruning removes 99.9256% of them. (b) Skew — median basket size is 1, p99 is 20, max is 868 (376,278 pair updates in one session). (c) Sparsity — 108.23M raw pair operations yield only 3,356 frequent pairs.
 
-3. **Why did you use `blake2b(user_session)` instead of Python's `hash()`?**  
-   Python randomizes `hash()` on every process start (`PYTHONHASHSEED`). Using a deterministic 64-bit `blake2b` hash modulo 24 guarantees identical partitions across all three laptops and across runs.
+3. **Why did you use deterministic 64-bit FNV-1a hashing instead of `std::hash` or `string.GetHashCode()`?**  
+   `string.GetHashCode()` in .NET is randomized per process for HashDoS protection, and `std::hash` varies across compilers/platforms. Implementing the exact same 64-bit FNV-1a hash modulo 24 in both `cpp/include/cobuy_common.hpp` and `csharp/CoBuy.Common/PartitionReader.cs` guarantees identical shard placement across all 3 laptops.
 
-4. **Why do both `T1` and parallel runs read the 24 binary `.npz` files instead of raw CSV?**  
-   To ensure a fair speedup comparison. If `T1` parsed 5.28 GB of text CSV while the parallel code read 176.5 MB of binary NumPy arrays, the speedup would conflate I/O format conversion with parallelism. One-time CSV preprocessing (588.45 s) is timed and reported separately.
+4. **Why do both the sequential baseline and parallel/distributed runs read the 24 binary `.bin` shards instead of raw CSV?**  
+   To ensure a fair speedup comparison. Parsing 5.28 GB of text CSV is a one-time preprocessing step (`cpp/src/preprocess.cpp`, 127.91 s in C++17). Reading the same 24 compact binary `.bin` files (`COBY` header + `int64` offsets + `int32` items, 176.5 MB total) isolates true parallel speedup.
 
-5. **How do you prove the parallel and distributed results are 100% exact?**  
-   First, `test_tiny.py` verifies exact counts, confidence, and lift on 10 hand-calculated baskets. Second, `test_equal.py` verifies byte-for-byte identity on `frequent_items.csv` and `frequent_pairs.csv` (exact integer counts) and `1e-12` tolerance on `rules.csv` against `results/baseline_full/`.
+5. **How do you prove the OpenMP and C# distributed outputs are 100% exact?**  
+   First, `openmp_runner.exe --test-tiny` verifies exact counts, confidence, and lift on 10 hand-calculated baskets. Second, `--test-equal` and `RulesAndVerifier.CompareOutputDirs` verify byte-for-byte identity on `frequent_items.csv` and `frequent_pairs.csv` and 1e-12 floating-point tolerance on `rules.csv` against `results/baseline_full/` (0.00e+00 max diff across 20/20 repeated runs and all 5 fault scenarios).
 
 6. **Why does the two-pass SON algorithm never miss a globally frequent pair?**  
-   If a pair has global count $\ge s$ across $N$ baskets, it cannot have local count $< \lfloor s N_i / N \rfloor$ in every partition $i$; otherwise summing all partitions would give strictly less than $s$. Thus every globally frequent pair is emitted in Pass 1 by at least one partition, and Pass 2 computes exact global counts to remove false positives.
+   If a pair has global count >= s across N baskets, it cannot have local count < floor(s * N_i / N) in every partition i; otherwise summing all 24 partitions would be strictly less than s. Therefore every globally frequent pair is found in Pass 1 by at least one partition, and Pass 2 computes exact global counts to drop false positives.
 
-7. **Why did you limit scope to pairs (`k = 2`) instead of triples (`k = 3`)?**  
-   Counting pairs across 9.24M baskets already requires 36.4M frequent-pair updates and 96.0% of the Python baseline runtime (`72.90 s` of `75.90 s`). Fixing `k = 2` keeps memory bounded (39.5 MB per thread) while generating 6,712 association rules (`A -> B`).
+7. **Why did you shift from the Part 1 Python host plan to pure C++17 + C# (.NET 10)?**  
+   Our team studied C++ and C# in CS-426, not Python. Shifting preprocessing, sequential baseline, and OpenMP to C++17 and the distributed cluster and web dashboard to C# .NET 10 eliminated Python interpreter/GIL overhead (preprocessing dropped from 588 s to 127.9 s, sequential baseline from 75.9 s to 2.29 s, and 3-worker cluster from 7.68 s to ~5.6 s) while letting every member explain every line of code. Recorded in `CHANGELOG_DESIGN.md`.
 
 8. **What is the difference between Amdahl's Law and Gustafson's Law?**  
-   Amdahl's Law models **strong scaling** (fixed dataset size; serial fraction $f$ puts a hard ceiling $1/f$ on speedup). Gustafson's Law models **weak scaling** (dataset size grows proportionally with processors; scaled speedup grows linearly as $p - f(p-1)$).
+   Amdahl's Law models strong scaling (fixed dataset size; serial fraction f caps speedup at 1/f). Gustafson's Law models weak scaling (work grows proportionally with processors; scaled speedup grows linearly as p - f*(p-1)).
 
-9. **What does the Karp-Flatt metric $e$ tell you?**  
-   $e = (1/S - 1/p)/(1 - 1/p)$ estimates the experimentally observed serial fraction. If $e$ stays constant as $p$ increases, scaling is limited by the inherent serial fraction. If $e$ grows with $p$, parallel overhead (reduction, cache contention, load imbalance, or network traffic) is increasing.
+9. **What does the Karp-Flatt metric e tell you?**  
+   e = (1/S - 1/p) / (1 - 1/p) measures the experimentally observed serial fraction. Constant e indicates an inherent serial bottleneck; rising e indicates growing parallel overhead (reduction, memory bandwidth, cache contention, or network synchronization).
 
-10. **Why did you report both Python speedup and C++ 1-thread speedup?**  
-    Moving the loop from Python (`72.90 s`) to 1-thread C++ removes interpreter overhead (language speedup). Measuring $S(p) = T_{\text{cpp}}(1) / T_{\text{cpp}}(p)$ isolates true parallel speedup honestly.
+10. **Why did you limit scope to pairs (k = 2) instead of triples (k = 3)?**  
+    Counting pairs across 9.24M baskets already requires 36.4M frequent-pair updates and 39.5 MB per thread for the upper-triangular table. Keeping k = 2 bounds memory cleanly for 16 GB student laptops while generating 6,712 exact association rules.
 
-11. **What happens when you apply a basket-size cap (e.g., `cap=50` or `cap=20`)?**  
-    Capping very large baskets trims extreme skew (reducing pair checks and runtime), but slightly lowers recall on rare pairs that appear mostly in giant browsing sessions. Any cap must be applied identically to sequential and parallel runs, and we keep `cap=0` (exact) as the default.
+11. **What happens when you apply a basket-size cap (cap = 50 or cap = 20)?**  
+    Capping extreme sessions trims skew (max basket drops from 868 to 50 or 20), achieving ~99% pair recall at cap=50 and ~91% at cap=20. Because capping drops rare pairs in huge sessions, we keep uncapped (exact) as the default and apply any cap identically to sequential and parallel runs.
 
-12. **Why did you add category-level rules?**  
-    In multi-category retail, individual product IDs are sparse (two customers buy different phone models), so product-level rules can miss broader shopping habits. Mapping `product_id -> category_code` reveals clear cross-category links (e.g., smartphones, headphones, clocks).
+12. **How are all 9 columns of `2019-Oct.csv` utilized?**  
+    `event_time` drives daily (Oct 1-31) and 24-hour peaks; `event_type` drives the view/cart/purchase funnel and basket selection; `product_id` is the core Apriori/SON item key; `category_id` preserves numeric taxonomy; `category_code` produces 54 cross-category rules; `brand` and `price` compute $229.96M purchase revenue, price tiers, and enrich all 6,712 product rules; `user_id` measures 3.02M unique shoppers; `user_session` groups baskets and hashes into 24 shards.
 
-13. **Why did you run every experiment at least 5 times and take the median?**  
-    Student laptops run background OS tasks and dynamic CPU frequency scaling (Turbo Boost). Taking the median of 5 runs rejects single-run outliers without hiding variance (all raw runs are saved in CSVs).
+13. **Why did you add category-level rules alongside product-level rules?**  
+    Individual product IDs are sparse across 166,794 items, so cross-category behaviour is often clearer at the `category_code` level (126 categories -> 54 rules, e.g., `apparel.shoes.keds -> apparel.shoes` with lift 11.90x).
 
-14. **How does your 6-core Ryzen laptop affect cluster balance?**  
-    Because Ahmad's laptop has 6 physical cores while Abubakar's and Umer's have 4 physical cores, a static 1/3 split would leave Ahmad idle waiting for slower nodes. With 24 tasks pulled dynamically (largest first), Ahmad automatically completes more partitions.
+14. **How does the binary `.bin` shard format work?**  
+    Each `part_XX.bin` starts with a 4-byte magic (`COBY`), 8-byte `num_baskets`, and 8-byte `num_items`, followed by contiguous CSR arrays (`int64 offsets[num_baskets+1]` and `int32 items[num_items]`). Both C++ (`ifstream::read`) and C# (`BinaryReader`) load all 24 shards in ~0.1 s.
 
-15. **What is the main limitation of the current baseline and scaling design?**  
-    Once C++ OpenMP shrinks pair counting to ~1 s, single-threaded Python stages (`load_partitions`, `count_singles`, rule formatting) dominate single-node end-to-end time (Amdahl's bottleneck). In the distributed version, distributing partitions across 3 laptops also parallelizes loading and single-counting.
+15. **What is the biggest remaining bottleneck in single-node end-to-end execution?**  
+    Once OpenMP accelerates pair counting from 2.18 s (1T) down to 0.40 s (8T), the single-threaded hash-table pass that counts single-item frequencies (~0.74 s) becomes the dominant serial fraction by Amdahl's Law.
 
 ---
 
-## Part B — Abubakar (233534): Shared Memory, OpenMP, Scheduling & Bottlenecks (15 Q&A)
+## Part B — Abubakar (233534): C++17 OpenMP Kernel, Concurrency & Web UI (15 Q&A)
 
-1. **Why did you write the counting kernel in C++ OpenMP instead of Python `threading` or Numba `prange`?**  
-   Python `threading` is blocked by the Global Interpreter Lock (GIL), so CPU-bound threads cannot run in parallel. Numba's `prange` does not expose OpenMP's `schedule(static)`, `schedule(dynamic)`, and `schedule(guided)` clauses. Calling a C++ OpenMP `.dll` via `ctypes` releases the GIL and gives genuine OpenMP scheduling and `alignas(64)` control.
+1. **Why did you compile the OpenMP kernel as a shared library (`count_pairs.dll`)?**  
+   Building `cpp/src/count_pairs.cpp` with `g++ -O3 -std=c++17 -fopenmp -shared` exports a clean `extern "C"` ABI that is linked directly by `cpp/src/openmp_runner.exe` AND called from our C# distributed workers via `[DllImport("count_pairs")]` P/Invoke — so single-node and distributed execution share the exact same high-performance OpenMP code.
 
-2. **How does the triangular pair array work and how much memory does it use?**  
-   After renumbering the $m = 4,551$ frequent items to `0..m-1`, every pair `(i, j)` with $i < j$ maps to `i*(2*m - i - 1)/2 + (j - i - 1)`. This needs $m(m-1)/2 = 10,353,525$ `int32` values = **39.5 MB per thread** (316 MB for 8 threads, fitting easily in 16 GB RAM).
+2. **How does the upper-triangular pair array work and how much memory does it use?**  
+   For m = 4,551 frequent items, every unordered pair (i < j) maps to flat index `i*(2*m - i - 1)/2 + (j - i - 1)`. Total size is `4,551 * 4,550 / 2 = 10,353,525` `int32` counters = 39.5 MB per thread (~316 MB for 8 threads, well within 16 GB RAM).
 
-3. **How do you find whether a basket item is frequent inside C++?**  
-   We keep `freq_ids[0..m-1]` sorted (only 18 KB — fits completely inside L1 cache!) and use binary search (`find_freq_index`), avoiding any Python dictionary overhead or giant hash table.
+3. **How do you check whether an item in a basket is frequent inside C++?**  
+   `freq_ids` is sorted ascending, so each basket item is looked up via a tight register-friendly binary search (`binary_search_id`, <= 13 comparisons for m = 4,551) with zero hash-table overhead.
 
 4. **How did you eliminate race conditions without slowing down the inner loop with locks?**  
-   Each OpenMP thread updates its **own private triangular table** with zero locks inside the basket loop. After the parallel loop ends, a second parallel `#pragma omp parallel for` performs a clean reduction summing all private tables into `out_tri`.
+   Each OpenMP thread allocates its own private triangular array `priv[tid]` (`#pragma omp parallel` with `omp_get_thread_num()`). Threads update `priv[tid]` with zero locks or atomics, followed by a parallel `schedule(static)` reduction loop that sums all thread tables into `out_tri`.
 
-5. **What happened in your Race Condition demo (Experiment E3)?**  
-   When 8 threads incremented a single shared table without locks, every run lost **5,500 to 6,650 updates**, corrupted **2,000+ pair entries** (max error > 300), and dropped frequent pairs non-deterministically. Switching to private tables + reduction brought errors to **0** across 20 consecutive runs (`test_equal.py --repeat-races 20`).
+5. **What happened in your Race Condition demo (`count_pairs_racy_omp`)?**  
+   When 8 threads incremented one shared `out_tri` array without protection, concurrent read-modify-write updates collided and lost 800-960 updates per run across ~500 mismatched cells. Replacing it with private tables + reduction produced 0 lost updates across 20/20 repeated runs.
 
 6. **How is False Sharing different from a Race Condition?**  
-   A **race condition** is a correctness bug where threads write to the **same variable** without synchronization, producing wrong answers. **False sharing** is a performance bug where threads write to **different variables** (like `stats[0]`, `stats[1]`) that sit on the **same 64-byte CPU cache line**, causing constant L1 cache invalidation (MESI ping-pong) while still producing the exact right answer.
+   A race condition occurs when multiple threads write the same memory address unsafely, producing wrong answers. False sharing occurs when different threads write separate variables (`stats[tid]`) that happen to sit on the same 64-byte CPU cache line — the answer stays 100% exact, but cache-coherency ping-pong slows execution down.
 
-7. **How did you fix False Sharing and what was the before/after improvement?**  
-   We replaced contiguous `int64_t stats[64]` with `struct alignas(64) PaddedCounter { int64_t value; char pad[56]; };` so each thread owns a separate 64-byte cache line. On 8 threads, time dropped from **80 ms to 37 ms (2.16x speedup)** with 100% identical exact counts (`6,090,737`).
+7. **How did you fix False Sharing in C++17?**  
+   We defined `struct alignas(64) PaddedCounter { volatile int64_t value; };` so every thread's counter occupies its own 64-byte cache line. Both versions produced the exact same pair count while padded slots eliminated cross-core cache invalidations.
 
-8. **Compare `static`, `dynamic`, and `guided` OpenMP scheduling from your measurements.**  
-   On our `hash_partitioned` data, `static` (0.310 s, 1.01x imbalance) and `dynamic(1024)` (0.315 s, 1.07x) were nearly tied because session hashing already spread big baskets evenly. On `skewed_clustered` data, `static` collapsed to **0.838 s (6.52x imbalance; Thread 0 got 0 pairs, Thread 7 got 29.68M)**, whereas **`dynamic(1024)`** restored balance to **1.095x** and ran **2.59x faster (0.323 s)**.
+8. **Compare OpenMP `static`, `dynamic`, and `guided` scheduling from your measurements.**  
+   On hash-partitioned baskets, work is already spread randomly so `static` (~0.069 s, 1.02x imbalance) and `dynamic(64)` (~0.052 s) are close. Under clustered skew (heavy baskets grouped together), `static` suffers 6.52x thread imbalance (0.194 s), whereas `dynamic(1024)` balances work to 1.15x imbalance in 0.067 s — 2.90x faster.
 
-9. **Why was `dynamic(1024)` faster than `dynamic(64)` and `guided(64)`?**  
-   With 9.24M baskets, `dynamic(64)` forces 144,416 atomic chunk grabs from the OpenMP runtime queue (higher scheduling overhead). `guided(64)` assigns very large initial chunks (`N/(2T)`), which can over-assign skewed tail regions. `dynamic(1024)` hits the sweet spot between low queue contention and fine load balance.
+9. **Why did `guided(64)` behave like `static` under front-loaded clustered skew?**  
+   OpenMP `guided` starts with huge chunks (~N / (2*T)) and shrinks them exponentially. When the heaviest baskets sit at index 0, Thread 0 gets a giant chunk full of heavy baskets before smaller chunks are ever handed out, causing 6.52x imbalance.
 
-10. **Why did 8 threads beat 4 threads on your 4-physical-core laptop?**  
-    Each thread performs random writes into a 39.5 MB array that exceeds the i5-1145G7's 8 MB L3 cache, causing frequent DRAM stalls. Intel Hyper-Threading (SMT) hides part of that memory latency by running a second hardware thread on the same core while the first waits on RAM.
+10. **What thread scaling did you observe on 1, 2, 4, and 8 threads, and why does it bend after 4 threads?**  
+    Our i5-1145G7 has 4 physical cores (8 logical Hyper-Threads). Kernel time dropped from 2.18 s (1T) -> 1.39 s (2T, 1.56x) -> 0.652 s (4T, 3.35x, 83.7% efficiency vs 4 physical cores) -> 0.398 s (8T, 5.48x). Beyond 4 threads, Hyper-Threads share physical execution pipelines, L1/L2 caches, and RAM bandwidth during the reduction pass.
 
-11. **Where does single-node scaling stop and why?**  
-    Inside the kernel, reduction overhead grows with thread count (`0 ms` at 1T -> `38 ms` at 8T) and memory bandwidth saturates across 316 MB of private tables. End-to-end single-node scaling flattens around `2.14x` because the remaining sequential stages (`load_partitions`, `count_singles`, rule writing) dominate once pair counting drops to ~1 s.
+11. **How does the PCY Pass-1 hash filter work in `count_pairs_pcy_omp`?**  
+    Pass A hashes every frequent-item pair `(i, j)` into 2,000,000 integer buckets (7.63 MB), then converts frequent buckets (`count >= min_count`) into a compact bitset. Pass B skips any pair whose bucket bit is 0, pruning ~31% of pair updates while maintaining 100% exact frequent pairs (3,356 pairs).
 
-12. **How does the Pass-2 candidate kernel (`count_candidates_omp`) save memory and time?**  
-    Instead of allocating 39.5 MB per thread, each thread allocates only `C` integers (for ~4,000–6,000 candidate pairs = ~20 KB, fitting inside L1 cache!) and looks up candidate IDs in a read-only index map.
+12. **How does C# call your C++ OpenMP DLL safely without memory leaks?**  
+    `CoBuy.Common/NativeKernel.cs` registers a `NativeLibrary.SetDllImportResolver` pointing to `cpp/bin/count_pairs.dll` and invokes `[DllImport("count_pairs", CallingConvention = CallingConvention.Cdecl)]` passing pinned managed arrays (`int[]`, `long[]`) directly to C++. No unmanaged heap memory is returned across the boundary.
 
-13. **How does the PCY hash-bucket filter work in `count_pairs_pcy_omp`?**  
-    In Pass 1, pairs are first hashed into `B` buckets (`(i*1000003 + j) % B`) using a tiny table (`B * 4` bytes). Only buckets with total count $\ge s$ get a `1` bit in a compact bitmap; pairs hashing to `0`-buckets are guaranteed infrequent and skipped in exact counting.
+13. **How does the C# ASP.NET Core Web Dashboard stay responsive and allow killing long runs?**  
+    `csharp/CoBuy.Web/Program.cs` spawns `cpp/bin/sequential.exe`, `openmp_runner.exe`, and `CoBuy.Cluster.exe` as child OS processes (`System.Diagnostics.Process`). Clicking Stop/Kill calls `Process.Kill(entireProcessTree: true)` so any active process terminates immediately.
 
-14. **Why did you parallelize the final reduction loop in C++?**  
-    Summing 7 extra tables of 10.35M ints on 1 thread scans ~316 MB serially. Splitting `idx = 0..tri_size-1` across `#pragma omp parallel for schedule(static)` utilizes full multi-core memory bandwidth and keeps reduction under 38 ms.
+14. **Why did you copy MinGW runtime DLLs (`libgomp-1.dll`, `libstdc++-6.dll`) into `cpp/bin/`?**  
+    So `count_pairs.dll` and the C++ executables run cleanly via C# P/Invoke and on teammates' Windows 11 laptops without requiring MinGW PATH configuration.
 
-15. **How does `wrapper.py` avoid DLL loading errors on Windows laptops?**  
-    We link `-static-libgcc -static-libstdc++` in `build.bat` and call `os.add_dll_directory()` for both `src/kernel/` and the MinGW `g++` bin folder so `libgomp-1.dll` is always found automatically.
+15. **How does your Pass 2 C++ kernel (`count_candidates_omp`) avoid scanning all 10.35M pairs?**  
+    It builds a compact CSR adjacency list over only the global SON Pass 1 candidate pairs (~3,500 pairs) and marks present candidate items per basket in a thread-local byte array, counting exact global frequencies in milliseconds.
 
 ---
 
-## Part C — Muhammad Umer (233538): Distributed Cluster, Sockets & Fault Tolerance (15 Q&A)
+## Part C — Muhammad Umer (233538): C# Distributed SON Cluster, TCP Protocol & Fault Tolerance (15 Q&A)
 
-1. **Why did you build a custom TCP Master-Worker instead of using MPI?**  
-   Standard MPI aborts the entire job if any single rank/process crashes, violating the live fault-tolerance requirement unless full checkpoint-and-restart is engineered around it. Our TCP Master-Worker survives live worker kills with zero job abort and loses at most 1 running task (`1/24 = 4.2%`).
+1. **Why did you build a custom C# TCP Master-Worker instead of using standard MPI?**  
+   In standard MPI, if one worker process dies or a laptop loses Wi-Fi, the entire MPI communicator aborts (`MPI_ABORT`), violating the CCP fault-tolerance requirement. Custom C# `TcpListener`/`TcpClient` sockets isolate each worker connection so a crash triggers automatic task reassignment instead of job failure.
 
-2. **Why not Apache Spark FPGrowth?**  
-   Spark hides partitioning, scheduling, communication, and recovery inside a heavy JVM framework, leaving very little student-written PDC code to defend in the viva. Our custom TCP implementation makes every protocol message, lock, barrier, and recovery path transparent.
+2. **Describe your TCP message framing protocol (`CoBuy.Common/Protocol.cs`).**  
+   Every message uses a 4-byte big-endian length header (`BinaryPrimitives.WriteInt32BigEndian`) followed by a UTF-8 JSON payload. This prevents TCP stream fragmentation/coalescing bugs and lets us measure exact bytes transferred and serialization/network time per message.
 
-3. **Explain the exact message protocol between Master and Workers.**  
-   Every TCP frame has a 4-byte big-endian length header followed by UTF-8 JSON (never `pickle`, which is unsafe over networks). Messages: `REGISTER`, `GET_TASK`, `TASK`, `CANDIDATES`, `RESULT`, `HEARTBEAT`, `WAIT`, `DONE`, plus `PING`/`BULK_TEST` for network probing.
+3. **What are all the message types in CoBuy's protocol?**  
+   `REGISTER` / `ACK`, `HEARTBEAT` / `HB_ACK`, `GET_TASK`, `TASK`, `WAIT`, `CANDIDATES`, `RESULT` / `RES_ACK`, and `DONE`.
 
-4. **Why are all 24 partition files replicated locally on all three laptops?**  
-   First, raw data (176.5 MB) never crosses Wi-Fi during a run — total network traffic for the entire 42.4M-row job is only **~3.84 MB**! Second, if any worker crashes, **any** surviving laptop already has the partition file needed to immediately rerun its task.
+4. **How does Master schedule the 24 partitions to minimize stragglers?**  
+   `TaskManager.GetNextTask` uses dynamic pull-based scheduling sorted by partition `total_pair_work` descending (largest-partition-first). Faster laptops (like Ahmad's 6-core Ryzen 5) naturally pull more shards than slower laptops, preventing tail stragglers.
 
-5. **Why does the heartbeat run on a separate thread and separate TCP connection?**  
-   When a worker is executing a heavy C++ OpenMP task, its main thread is busy inside the kernel. A dedicated background heartbeat thread sends `HEARTBEAT` every 2 seconds independently, preventing false-positive timeout kills during heavy computation.
+5. **Why are there 24 partitions for 3 laptops instead of 3 partitions?**  
+   With 3 partitions, killing 1 worker loses 33% of work and leaves 2 laptops waiting on 1 giant shard. With 24 partitions (~8 shards per laptop), killing 1 worker loses at most 1/24 (4.2%) of in-flight work, and remaining workers dynamically absorb the rest.
 
-6. **How is a worker failure detected and how fast?**  
-   Two paths: (a) **Immediate disconnect:** if the worker process crashes or is killed (`Ctrl+C`), the OS closes the TCP socket and the Master detects it almost instantaneously (`< 0.1 s`). (b) **Silent hang / network drop:** the Master's heartbeat monitor checks every 0.5 s and marks any worker dead if no heartbeat arrives for **6 seconds** (measured `6.12 s` in our `late_duplicate` test).
+6. **How does failure detection work in `MasterNode.cs` and `WorkerNode.cs`?**  
+   Two mechanisms work together: (a) immediate TCP socket disconnect detection in `HandleClient`'s `finally` block (sub-second on crash/Ctrl+C), and (b) a dedicated background heartbeat TCP stream sending `HEARTBEAT` every 2.0 s with a 6.0 s watchdog timeout in `TaskManager.CheckTimeouts` for silent hangs or Wi-Fi drops.
 
-7. **What happens to a dead worker's tasks?**  
-   The Master tracks every task as `PENDING`, `RUNNING`, or `DONE` under a thread-safe lock. Completed (`DONE`) tasks from the dead worker are kept safely at the Master. Any `RUNNING` task owned by the dead worker is moved back to `PENDING` so the next `GET_TASK` from a surviving worker picks it up.
+7. **What happens to in-flight tasks when a worker dies?**  
+   `TaskManager.MarkWorkerDead` marks the worker `Alive = false`, scans all tasks with `State == "RUNNING"` and `WorkerId == deadWorker`, resets them to `State = "PENDING"`, and clears `WorkerId`. The next surviving worker calling `GET_TASK` pulls and recomputes them.
 
-8. **What if a worker was only paused (not dead), wakes up late, and sends a duplicate `RESULT`?**  
-   Every task is **deterministic and idempotent** (re-running partition `i` always yields identical counts). The Master enforces **first-result-wins**: if `task.state == "DONE"`, the late result is ignored and counted in `duplicates_ignored` (verified in `test_fault.py` `late_duplicate`: `dups_ignored = 1`, zero double-counting!).
+8. **What happens if a paused worker wakes up after 6 seconds and sends a late duplicate result?**  
+   `TaskManager.MarkTaskDone` enforces **first-result-wins idempotency**: if `task.State == "DONE"`, it increments `DuplicatesIgnored`, returns `false`, and `MasterNode` does NOT add the duplicate counts into `_globalSingleCounts`/`_globalPairCounts`. Verified in Scenario 4 (`late_duplicate_gt6s`: `fail=1, dup=1, exact_match=True`).
 
-9. **How is the Pass 1 -> Pass 2 barrier implemented?**  
-   Pass 2 cannot start until every partition's local candidates are unioned. When Pass 1 has no `PENDING` tasks left but some are still `RUNNING`, idle workers asking for `GET_TASK` receive `WAIT` (sleep 150 ms) until all 24 Pass-1 tasks are `DONE`. Then the Master builds `cand_singles` and `cand_pairs`, flips `current_pass = 2`, and sends `CANDIDATES` once per worker.
+9. **How does Master checkpointing and `--resume` work?**  
+   After every accepted `RESULT`, `MasterNode.SaveCheckpoint` writes done task IDs, Pass 1 candidate unions, and Pass 2 partial global sums to a `.tmp` file under `_ckptLock` and atomically replaces the checkpoint file (`File.Move(..., overwrite: true)`). Restarting with `--resume` restores all completed tasks without recomputing them (verified in Scenario 5: 14 tasks resumed, `0.00` diff).
 
-10. **What happens if the Master itself crashes?**  
-    After every finished task, the Master atomically writes `master_checkpoint.json` (using temp-file + `os.replace` protected by `ckpt_lock`). Restarting with `--resume` loads completed Pass-1/Pass-2 results and only dispatches unfinished tasks (verified in `master_checkpoint_resume`: resumed 12 DONE tasks, 100% exact output).
+10. **What travels over the network and what stays local?**  
+    The 176.5 MB binary shards (`part_00.bin .. part_23.bin`) stay locally on each laptop's SSD. Only tiny task descriptors, Pass 1 candidate sets, and Pass 2 count vectors cross TCP — total cluster traffic is only ~3.5-4.0 MB for the entire 42.45M-row job!
 
-11. **What concurrency bug did you catch while building Master checkpointing?**  
-    When two worker handler threads finished tasks simultaneously on Windows, concurrent writes to the same `.tmp` checkpoint file triggered a `PermissionError` (`WinError 32`). Wrapping `_save_checkpoint()` with a dedicated `self.ckpt_lock` resolved it cleanly.
+11. **How does the Pass 1 -> Pass 2 barrier work?**  
+    When all Pass 1 tasks are `RUNNING` (none `PENDING`), idle workers receive `WAIT` (120 ms). Once the 24th Pass 1 result arrives, Master unions all local frequent items and pairs into `_candSingles` and `_candPairs`, advances `CurrentPass = 2`, and sends `CANDIDATES` once to each worker before assigning Pass 2 tasks.
 
-12. **How do you balance load across 3 heterogeneous laptops (6C Ryzen + two 4C Intel)?**  
-    We split the dataset into **24 partitions** (8x more tasks than workers) sorted **largest-pair-work-first** and use **dynamic pull scheduling**. Faster laptops naturally pull more tasks, and no giant partition is left as a straggler at the end.
+12. **How do you prevent concurrent checkpoint corruption when multiple worker threads finish at the same time?**  
+    `MasterNode` guards aggregation with `_aggLock` and checkpoint file writes with a dedicated `_ckptLock`, preventing concurrent `.tmp` file collisions on Windows.
 
-13. **How do you measure computation time and communication time separately?**  
-    Each worker times `load_s` and `compute_s` around the OpenMP kernel and sends them inside `RESULT`. Both `send_msg` and `recv_msg` in `protocol.py` wrap socket I/O with `time.perf_counter()` and count exact bytes, logged in `run_log.json`.
+13. **What did your TCP network probe (`CoBuy.Cluster net-probe`) measure?**  
+    On loopback, one-way latency alpha = 0.0421 ms and bulk bandwidth beta = 260.96 MB/s. With ~4 MB total traffic, network transfer takes a small fraction of total runtime even over a 100 Mbps Wi-Fi hotspot (~0.3-0.5 s).
 
-14. **How do you measure network constants $\alpha$ (latency) and $\beta$ (1/bandwidth)?**  
-    `bench/net_probe.py` sends 200 tiny `PING`/`PONG` messages (median RTT / 2 = $\alpha$) and 10 x 1 MB `BULK_TEST` messages (median transfer time / MB = $\beta$), letting us plug real Wi-Fi values into $T_{\text{comm}} = n_{\text{msg}}\alpha + \beta \cdot \text{bytes}$.
+14. **Why is Master a single point of failure, and how could it be improved in production?**  
+    Our Master runs on Abubakar's laptop; if it crashes, `--resume` recovers from the atomic JSON checkpoint with zero data loss, though it requires restarting the Master process. In production, Raft/ZooKeeper leader election with replicated checkpoints would provide automatic Master failover.
 
-15. **What are the main limitations of the distributed architecture and how could it be improved?**  
-    (a) The Master is still a single point of failure requiring manual `--resume` (could be improved with Raft/ZooKeeper leader election). (b) Replicating 176 MB partitions works for 3–10 laptops, not petabytes (would require HDFS/object storage). (c) Pass-2 JSON serialization could be replaced with binary NumPy buffers + zlib compression if candidate lists grow very large.
+15. **How do you verify live fault recovery during the 5-7 minute demo?**  
+    Start the 3-node cluster, kill `W3_Umer` mid-run (via Ctrl+C or the Web UI `Kill Worker 3` button), point to the Master log showing `WORKER DISCONNECTED` + task reassignment + dashed reassigned tiles in the 24-partition grid, and show the final `[VERIFY] PASS: EXACT MATCH (max float diff = 0.00E+000)` output.

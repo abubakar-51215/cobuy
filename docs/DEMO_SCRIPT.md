@@ -1,41 +1,29 @@
-# CoBuy — 5-to-7 Minute Live Demonstration Runbook
+# CoBuy — Live Demonstration Script (5 to 7 Minutes)
 
-## Laptop Roles During the Demo
-- **Abubakar (233534) — Master + Worker 1 (Main Screen / Projector):** Runs GUI / Master, explains OpenMP kernel & scaling, verifies exact output.
-- **Muhammad Ahmad Ijaz (233566) — Worker 2:** Explains dataset (`42.4M` rows, `9.24M` baskets, skew), sequential baseline, Apriori pruning (`99.93%`), and scaling/Karp-Flatt results.
-- **Muhammad Umer (233538) — Worker 3:** Connects Worker 3 over hotspot, kills Worker 3 live (`Ctrl+C`) during the fault-tolerance demo, explains heartbeats, task reassignment, idempotency, and master checkpointing.
+## Before the Instructor Arrives (2 Minutes Prep)
+1. Ensure all 3 laptops have built `build.bat` and hold `data\partitions_bin\part_00.bin .. part_23.bin`.
+2. Connect all 3 laptops on Abubakar's Windows 11 Mobile Hotspot (`scripts\setup_firewall.bat` already applied).
+3. On Abubakar's laptop, start the C# ASP.NET Core Web Dashboard: `scripts\run_web.bat` (`http://127.0.0.1:8080`).
 
 ---
 
-## Minute-by-Minute Script (6 Minutes)
+## Minute-by-Minute Live Demo Plan
 
-### Minute 0:00–1:00 — Problem & Dataset Proof (Ahmad)
-1. Show `results/preprocessing_stats.csv` and `results/baseline_full/run_log.json`:
-   - Real REES46 dataset: **42,448,764 rows (5.28 GB)** -> **9,242,653 view baskets** -> **24 binary partitions (176.5 MB)**.
-   - Point out sparsity & skew: 166,794 products (13.91 billion unpruned pairs -> 99.93% eliminated by Apriori), max basket = **868 items** (376,278 pairs in one session).
-2. Run quick paper-verified test:
-   ```powershell
-   python -m tests.test_tiny
-   ```
+- **0:00 – 1:00 | Problem & Dataset (Ahmad — 233566):**
+  - Open **Overview** & **Dataset** tabs on `http://127.0.0.1:8080`.
+  - Show all **9 columns** of `2019-Oct.csv` (`42,448,764` rows, `5.28 GB`, `$229.96M` purchase revenue), explain pair explosion (`13.91B` possible pairs -> `99.93%` Apriori pruning), and show how `fnv1a_64(user_session) % 24` creates 24 balanced `.bin` shards in C++17.
 
-### Minute 1:00–2:30 — Shared-Memory OpenMP & Fixes (Abubakar)
-1. Show `src/kernel/count_pairs.cpp` (`#pragma omp parallel for schedule(dynamic, chunk_size)`, private tables + reduction, `alignas(64)`).
-2. Show the three charts in GUI Tab 3 (`python -m src.gui.app`):
-   - **Fig 1:** OpenMP kernel speedup `1 -> 2 -> 4 -> 8` threads + reduction time breakdown.
-   - **Fig 2:** Scheduling comparison — `static` collapses to `6.52x` imbalance under clustered skew, `dynamic(1024)` achieves `2.59x` speedup & `1.09x` balance.
-   - **Fig 3:** Race condition (`5,500–6,650` lost updates -> `0`) vs. False sharing (`alignas(64)` -> **2.16x** faster with exact output).
+- **1:00 – 2:30 | Shared-Memory C++17 OpenMP (Abubakar — 233534):**
+  - Open **Sequential vs OpenMP** tab.
+  - Run **C++ Sequential (1T)** vs **C++ OpenMP (8T, dynamic)** live on 4 shards -> show exact match + 8 balanced CPU thread bars.
+  - Open **Benchmarks & Viva -> Part 2: OpenMP** -> highlight `5.48x` kernel speedup (`2.18 s -> 0.40 s`), `2.90x` scheduling win under clustered skew (`dynamic(1024)` vs `static`), Race Condition (`800+` lost updates -> `0`), and `alignas(64)` False Sharing fix.
 
-### Minute 2:30–5:00 — Live 3-Laptop Distributed Run + Live Worker Kill (Umer + Abubakar)
-1. In **GUI Tab 1** (or terminal), start **Master** on Abubakar (`0.0.0.0:5000`) and connect **W1_Abubakar**, **W2_Ahmad**, **W3_Umer**.
-   - *(Backup if hotspot has interference: switch GUI dropdown to **Local 3-Worker Demo** or run `python demo_failure.py`!)*
-2. Watch Pass 1 progress bar climbing and all 3 workers showing `ALIVE`.
-3. Around 30–40% progress, **Umer presses `Ctrl+C`** (or Abubakar clicks **Kill Worker 3 Live**).
-4. Point out on screen:
-   - Master detects failure (`socket_closed` or `heartbeat_timeout > 6s`).
-   - Master re-queues W3's `RUNNING` task back to `PENDING`.
-   - W1 & W2 automatically finish all remaining Pass 1 + Pass 2 tasks.
-   - Green badge lights up: **`DONE — 100% EXACT MATCH! (max float diff = 0.00e+00)`**.
+- **2:30 – 5:00 | Distributed 3-Laptop C# SON Cluster & Live Crash Recovery (Umer — 233538):**
+  - Open **3-Node Cluster** tab (or run `scripts\run_master.bat` + `run_worker_ahmad.bat` + `run_worker_umer.bat`).
+  - Show all **24 partition tiles (`P00`–`P23`)** dynamically pulled across Abubakar, Ahmad, and Umer via C# TCP sockets calling `count_pairs.dll` via `[DllImport]` P/Invoke.
+  - **Kill Worker 3 (Umer) live mid-run** (click `Kill Worker 3` or press `Ctrl+C` on Umer's laptop).
+  - Point out: Master detects crash, reassigns Umer's partitions (dashed border), finishes Pass 1 & Pass 2, and prints **`EXACT MATCH (items, pairs, and 6,712 rules; max float diff = 0.00E+000)`**.
 
-### Minute 5:00–6:00 — Rules Explorer & Complexity Extensions (All)
-1. Switch to **GUI Tab 2 (Rules Explorer)** to show readable **Category-Level Rules** (e.g., smartphones -> headphones/cases) and **6,712 exact Product-Level Rules**.
-2. Briefly show PCY hash-bucket pruning results and Basket-Cap skew trade-off table, then open for individual viva questions.
+- **5:00 – 6:30 | Enriched Rules, Extensions & Scaling Evaluation (All 3 Members):**
+  - Open **Rules** tab -> show brand/category/price-enriched product rules (`Apple`, `Samsung`) and `54` cross-category rules (`apparel.shoes.keds -> apparel.shoes`, lift `11.90x`).
+  - Open **Benchmarks -> Part 3: Cluster & PCY** -> show PCY (`31%` pruning, exact), Strong/Weak scaling + Karp-Flatt, and answer instructor questions.
