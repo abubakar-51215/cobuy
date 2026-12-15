@@ -1,3 +1,28 @@
+bbd2925 | 2026-12-16 00:10:19 +0500 | Abubakar | Benchmarks (AC + Best performance): clean single-session Part 2 (9x), Fault (5x), Scaling (5x) & updated humanized reports
+ README.md                                 |   6 +-
+ build.bat                                 |   6 +-
+ cpp/include/sysinfo.hpp                   |  18 ++++++
+ csharp/CoBuy.Common/NativeKernel.cs       |  14 +++++
+ docs/CoBuy_CCP_Part2_Progress_Report.docx | Bin 266587 -> 265458 bytes
+ docs/CoBuy_CCP_Part2_Progress_Report.pdf  | Bin 159424 -> 158849 bytes
+ docs/CoBuy_CCP_Part3_Final_Report.docx    | Bin 682680 -> 683758 bytes
+ docs/CoBuy_CCP_Part3_Final_Report.pdf     | Bin 704417 -> 703917 bytes
+ docs/figures/fig1_thread_scaling.png      | Bin 87007 -> 85666 bytes
+ docs/figures/fig4_fault_tolerance.png     | Bin 59909 -> 60753 bytes
+ docs/figures/fig6_cluster_scaling.png     | Bin 77451 -> 79007 bytes
+ results/bench_fault_tolerance.csv         |  12 ++--
+ results/bench_fault_tolerance_raw.csv     |  60 ++++++++++----------
+ results/bench_scaling_local_raw.csv       |  60 ++++++++++----------
+ results/bench_scaling_local_strong.csv    |   6 +-
+ results/bench_scaling_local_weak.csv      |   6 +-
+ results/bench_threads_raw.csv             |  90 +++++++++++++++---------------
+ results/bench_threads_summary.csv         |   8 +--
+ 18 files changed, 159 insertions(+), 127 deletions(-)
+
+2cdcc99 | 2026-12-15 23:58:12 +0500 | Abubakar | Docs: update UTF-8 GIT_HISTORY.txt
+ docs/GIT_HISTORY.txt | 11 +++++++++++
+ 1 file changed, 11 insertions(+)
+
 e075ade | 2026-12-15 23:58:10 +0500 | Abubakar | Docs: clone Part 1 proposal cover page and rewrite Part 2 & Part 3 reports in simple humanized English
  docs/CoBuy_CCP_Part2_Progress_Report.docx | Bin 175932 -> 266587 bytes
  docs/CoBuy_CCP_Part2_Progress_Report.pdf  | Bin 193696 -> 159424 bytes
