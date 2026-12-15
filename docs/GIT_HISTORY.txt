@@ -1,3 +1,34 @@
+5311a04 | 2026-12-15 23:53:43 +0500 | Abubakar | Fix Round 4: single-session benchmarks with power-state telemetry, updated reports & figures
+ README.md                                 |   6 +-
+ docs/CoBuy_CCP_Part2_Progress_Report.docx | Bin 176171 -> 175932 bytes
+ docs/CoBuy_CCP_Part2_Progress_Report.pdf  | Bin 250459 -> 193696 bytes
+ docs/CoBuy_CCP_Part3_Final_Report.docx    | Bin 593595 -> 593106 bytes
+ docs/CoBuy_CCP_Part3_Final_Report.pdf     | Bin 702770 -> 702324 bytes
+ docs/figures/fig1_thread_scaling.png      | Bin 86811 -> 87007 bytes
+ docs/figures/fig4_fault_tolerance.png     | Bin 60559 -> 59909 bytes
+ docs/figures/fig6_cluster_scaling.png     | Bin 77038 -> 77451 bytes
+ results/bench_fault_tolerance.csv         |  14 ++---
+ results/bench_fault_tolerance_raw.csv     |  60 ++++++++++----------
+ results/bench_scaling_local_raw.csv       |  60 ++++++++++----------
+ results/bench_scaling_local_strong.csv    |   8 +--
+ results/bench_scaling_local_weak.csv      |   8 +--
+ results/bench_threads_raw.csv             |  90 +++++++++++++++---------------
+ results/bench_threads_summary.csv         |  10 ++--
+ 15 files changed, 128 insertions(+), 128 deletions(-)
+
+4f7b6b7 | 2026-12-15 23:36:06 +0500 | Abubakar | Fix Round 4: log AC/Battery & power plan in env-check/CSVs, pin seq/1T to CPU 2 & 2x warm-up
+ cpp/include/sysinfo.hpp             | 43 +++++++++++++++++++++++++++++++++----
+ cpp/src/count_pairs.cpp             |  4 ++++
+ cpp/src/openmp_runner.cpp           | 31 +++++++++++++++++++-------
+ csharp/CoBuy.Cluster/Benchmarks.cs  | 30 ++++++++++++++++----------
+ csharp/CoBuy.Cluster/Program.cs     |  6 ++++++
+ csharp/CoBuy.Common/NativeKernel.cs | 34 +++++++++++++++++++++++++++++
+ 6 files changed, 125 insertions(+), 23 deletions(-)
+
+019b543 | 2026-12-15 23:29:44 +0500 | Abubakar | Docs: regenerate UTF-8 GIT_HISTORY.txt after Round 3 audit fixes
+ docs/GIT_HISTORY.txt | 37 +++++++++++++++++++++++++++++++++++++
+ 1 file changed, 37 insertions(+)
+
 5369c1a | 2026-12-15 23:29:42 +0500 | Abubakar | Fix Round 3 #4-#5: canonical T1, honest pinned T2/T7, 5/5 dup=1 fault CSV & 1W SON breakdown table
  README.md                                 |   4 +-
  docs/CoBuy_CCP_Part2_Progress_Report.docx | Bin 174927 -> 176171 bytes
